@@ -48,12 +48,12 @@ public class DepartmentController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/positions")
+    @GetMapping({"/positions", "/departments/positions"})
     public List<PositionResponse> getAllPositions(@RequestParam(required = false) Long departmentId) {
         return departmentService.getAllPositions(departmentId);
     }
 
-    @PostMapping("/positions")
+    @PostMapping({"/positions", "/departments/positions"})
     @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR', 'HR_MANAGER')")
     public ResponseEntity<PositionResponse> createPosition(@Valid @RequestBody PositionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(departmentService.createPosition(request));
