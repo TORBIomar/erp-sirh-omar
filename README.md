@@ -55,6 +55,12 @@ Application web full-stack de gestion des ressources humaines et de la paie, con
 | `ROLE_MANAGER` | Validation N+1 des demandes de congés et évaluations d'équipe |
 | `ROLE_EMPLOYEE` | Espace self-service : pointage, demandes de congés, consultation et export PDF de ses bulletins |
 
+### Rôles personnalisés
+
+L'administrateur peut créer des rôles personnalisés (ex. `ROLE_AUDITOR`) depuis la page *Utilisateurs*. Un rôle personnalisé **hérite des permissions** d'un ou plusieurs rôles système choisis à sa création : un utilisateur qui le porte obtient exactement les accès de ces rôles, plus le code du rôle lui-même (utilisable dans de futures règles `@PreAuthorize("hasRole('AUDITOR')")`).
+
+Limites actuelles : un rôle personnalisé ne peut pas définir de permissions plus fines que celles des rôles système (pas de droit par écran ou par action), et ses permissions ne sont pas modifiables après création. Les rôles personnalisés créés avant cette version n'héritent de rien et ne donnent donc aucun accès supplémentaire.
+
 ---
 
 ## 4. Installation & Commandes Docker
@@ -71,6 +77,26 @@ git clone https://github.com/The-Mezz/erp-sirh.git
 cd erp-sirh
 docker compose up -d --build
 ```
+
+### Configuration & secrets (`.env`)
+
+Aucun secret n'est codé en dur. Avant un déploiement, copiez le modèle et renseignez les valeurs :
+
+```bash
+cp .env.example .env
+# puis éditez .env (JWT_SECRET, ADMIN_PASSWORD, DB_PASSWORD...)
+```
+
+| Variable | Rôle | Si absente |
+|----------|------|-----------|
+| `JWT_SECRET` | Clé de signature des jetons (≥ 32 caractères, ex. `openssl rand -base64 48`) | Clé aléatoire à chaque démarrage : les sessions sont perdues au redémarrage |
+| `JWT_EXPIRATION` | Durée de validité des jetons (ms) | 24 h |
+| `ADMIN_EMAIL` | Compte administrateur créé au premier démarrage | `admin@erp-sirh.ma` |
+| `ADMIN_PASSWORD` | Mot de passe de ce compte (≥ 8 caractères) | Mot de passe aléatoire affiché **une seule fois** dans les logs : `docker compose logs backend \| grep "mot de passe"` |
+| `CORS_ALLOWED_ORIGINS` | Origines autorisées à appeler l'API directement, séparées par des virgules (`*` refusé) | `http://localhost:5173,http://localhost:3000` |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Base PostgreSQL | `erp_sirh` / `postgres` / `postgres` |
+
+Le compte administrateur n'est créé que s'il n'existe pas : changer `ADMIN_PASSWORD` après le premier démarrage ne modifie pas un compte existant. L'interface servie par Nginx appelle l'API via `/api` (même origine), donc `CORS_ALLOWED_ORIGINS` ne concerne que le développement (Vite) ou un front hébergé sur un autre domaine.
 
 ### URLs d'accès
 

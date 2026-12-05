@@ -1,5 +1,6 @@
 package com.erp.sirh.security;
 
+import com.erp.sirh.auth.CustomRole;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.security.core.GrantedAuthority;
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Entity
@@ -50,6 +52,15 @@ public class User implements UserDetails {
     @Builder.Default
     private Set<Role> roles = new HashSet<>();
 
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+        name = "user_custom_roles",
+        joinColumns = @JoinColumn(name = "user_id"),
+        inverseJoinColumns = @JoinColumn(name = "custom_role_id")
+    )
+    @Builder.Default
+    private Set<CustomRole> customRoles = new HashSet<>();
+
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
@@ -62,11 +73,25 @@ public class User implements UserDetails {
         this.updatedAt = LocalDateTime.now();
     }
 
+    /**
+     * Autorités effectives : rôles système attribués, codes des rôles personnalisés
+     * et rôles système hérités de ces rôles personnalisés.
+     */
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return roles.stream()
-            .map(role -> new SimpleGrantedAuthority(role.getName().name()))
+        return effectiveRoleNames().stream()
+            .map(SimpleGrantedAuthority::new)
             .collect(Collectors.toSet());
+    }
+
+    public Set<String> effectiveRoleNames() {
+        Set<String> names = new TreeSet<>();
+        roles.forEach(role -> names.add(role.getName().name()));
+        customRoles.forEach(custom -> {
+            names.add(custom.getCode());
+            custom.getGrantedRoles().forEach(granted -> names.add(granted.name()));
+        });
+        return names;
     }
 
     @Override

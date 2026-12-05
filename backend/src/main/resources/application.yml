@@ -26,5 +26,15 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    # Aucune valeur par défaut : sans JWT_SECRET, une clé aléatoire est générée au démarrage
+    # (les jetons sont alors invalidés à chaque redémarrage). Minimum 32 caractères.
+    secret: ${JWT_SECRET:}
     expiration-ms: ${JWT_EXPIRATION:86400000}
+  admin:
+    # Compte administrateur créé au premier démarrage s'il n'existe pas.
+    # Sans ADMIN_PASSWORD, un mot de passe aléatoire est généré et affiché une seule fois dans les logs.
+    email: ${ADMIN_EMAIL:admin@erp-sirh.ma}
+    password: ${ADMIN_PASSWORD:}
+  cors:
+    # Liste séparée par des virgules. Inutile derrière le proxy Nginx (même origine).
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}

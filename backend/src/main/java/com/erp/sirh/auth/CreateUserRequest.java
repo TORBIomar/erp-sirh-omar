@@ -1,6 +1,5 @@
 package com.erp.sirh.auth;
 
-import com.erp.sirh.security.RoleName;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -17,6 +16,7 @@ public record CreateUserRequest(
     @Size(min = 8, message = "Le mot de passe doit contenir au moins 8 caractères")
     String password,
 
+    /** Codes de rôles système (ROLE_ADMIN…) ou personnalisés (ROLE_AUDITOR…). */
     @NotEmpty(message = "Au moins un rôle est requis")
-    Set<RoleName> roles
+    Set<String> roles
 ) {}

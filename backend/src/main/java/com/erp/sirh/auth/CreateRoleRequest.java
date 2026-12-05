@@ -1,7 +1,11 @@
 package com.erp.sirh.auth;
 
+import com.erp.sirh.security.RoleName;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
+
+import java.util.Set;
 
 public record CreateRoleRequest(
     @NotBlank(message = "Le code du rôle est obligatoire")
@@ -13,5 +17,8 @@ public record CreateRoleRequest(
     String label,
 
     @Size(max = 255, message = "La description ne doit pas dépasser 255 caractères")
-    String description
+    String description,
+
+    @NotEmpty(message = "Sélectionnez au moins une permission (rôle système hérité)")
+    Set<RoleName> grantedRoles
 ) {}

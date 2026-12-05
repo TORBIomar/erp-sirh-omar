@@ -1,7 +1,11 @@
 package com.erp.sirh.auth;
 
+import com.erp.sirh.security.RoleName;
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "custom_roles")
@@ -24,4 +28,15 @@ public class CustomRole {
 
     @Column(length = 255)
     private String description;
+
+    /**
+     * Rôles système dont ce rôle hérite les permissions. Un utilisateur portant ce rôle
+     * obtient ces autorités en plus du code du rôle lui-même.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "custom_role_permissions", joinColumns = @JoinColumn(name = "custom_role_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role_name", nullable = false, length = 50)
+    @Builder.Default
+    private Set<RoleName> grantedRoles = new HashSet<>();
 }
