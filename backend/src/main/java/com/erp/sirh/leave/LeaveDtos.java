@@ -10,6 +10,8 @@ import java.time.LocalDateTime;
 public class LeaveDtos {
 
     public record CreateLeaveRequest(
+        Long employeeId,
+
         @NotNull(message = "Le type de congé est obligatoire")
         Long leaveTypeId,
 
