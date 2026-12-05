@@ -1,6 +1,5 @@
 package com.erp.sirh.controller;
 
-import com.erp.sirh.payroll.Payslip;
 import com.erp.sirh.service.PayslipPdfService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,17 +23,11 @@ public class PayslipPdfController {
     @GetMapping(value = "/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     @Operation(summary = "Télécharger un bulletin de paie en PDF")
     public ResponseEntity<byte[]> downloadPayslipPdf(@PathVariable Long id, Authentication authentication) {
-        Payslip payslip = payslipPdfService.getAuthorizedPayslip(id, authentication);
-        byte[] pdfBytes = payslipPdfService.generatePdf(payslip);
-
-        String filename = String.format("bulletin-paie-%s-%02d-%d.pdf",
-                payslip.getEmployee().getMatricule(),
-                payslip.getPeriodMonth(),
-                payslip.getPeriodYear());
+        PayslipPdfService.PayslipPdf pdf = payslipPdfService.buildPdf(id, authentication);
 
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + pdf.filename() + "\"")
                 .contentType(MediaType.APPLICATION_PDF)
-                .body(pdfBytes);
+                .body(pdf.content());
     }
 }

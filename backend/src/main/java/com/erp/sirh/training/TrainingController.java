@@ -101,6 +101,18 @@ public class TrainingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toEnrollmentResponse(saved));
     }
 
+    @GetMapping("/{trainingId}/enrollments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR', 'HR_MANAGER', 'MANAGER')")
+    @Transactional(readOnly = true)
+    public List<EnrollmentResponse> getTrainingEnrollments(@PathVariable Long trainingId) {
+        if (!trainingRepository.existsById(trainingId)) {
+            throw new ResourceNotFoundException("Formation introuvable : ID " + trainingId);
+        }
+        return enrollmentRepository.findByTrainingId(trainingId).stream()
+            .map(this::toEnrollmentResponse)
+            .toList();
+    }
+
     @GetMapping("/me")
     @Transactional(readOnly = true)
     public List<EnrollmentResponse> getMyTrainings(Authentication auth) {
