@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Tests unitaires du calcul de paie marocain (CNSS, AMO, IR) de {@link PayrollService}.
- * Les montants attendus sont calculés à la main à partir des règles codées dans le service.
+ * Les montants attendus suivent le barème LF 2025 (inchangé en 2026), calculés à la main.
  */
 @ExtendWith(MockitoExtension.class)
 class PayrollServiceTest {
@@ -93,7 +93,7 @@ class PayrollServiceTest {
     class FullPayslip {
 
         @Test
-        @DisplayName("Salaire 5 000 MAD : CNSS 224, AMO 113, IR 116.30, net 4 546.70")
+        @DisplayName("Salaire 5 000 MAD : CNSS 224, AMO 113, exonéré d'IR, net 4 663")
         void standardSalary() {
             givenActiveContract("5000.00");
 
@@ -102,9 +102,9 @@ class PayrollServiceTest {
             assertThat(r.grossSalary()).isEqualByComparingTo("5000.00");
             assertThat(r.cnssDeduction()).isEqualByComparingTo("224.00");
             assertThat(r.amoDeduction()).isEqualByComparingTo("113.00");
-            // imposable = 5000 - 224 - 113 - 1000 (20 % frais pro) = 3663 -> 3663 * 10 % - 250
-            assertThat(r.irTaxDeduction()).isEqualByComparingTo("116.30");
-            assertThat(r.netSalary()).isEqualByComparingTo("4546.70");
+            // imposable = 5000 - 224 - 113 - 1750 (35 % frais pro) = 2913 <= 3333.33 -> exonéré
+            assertThat(r.irTaxDeduction()).isEqualByComparingTo("0.00");
+            assertThat(r.netSalary()).isEqualByComparingTo("4663.00");
             assertThat(r.status()).isEqualTo(PayslipStatus.DRAFT);
         }
 
@@ -118,10 +118,10 @@ class PayrollServiceTest {
             assertThat(r.grossSalary()).isEqualByComparingTo("11500.00");
             assertThat(r.cnssDeduction()).isEqualByComparingTo("268.80");
             assertThat(r.amoDeduction()).isEqualByComparingTo("259.90");
-            // imposable = 11500 - 268.80 - 259.90 - 2300 = 8671.30 -> 8671.30 * 34 % - 1433.33
-            assertThat(r.irTaxDeduction()).isEqualByComparingTo("1514.91");
+            // imposable = 11500 - 268.80 - 259.90 - 2875 (25 %) = 8096.30 -> 8096.30 * 30 % - 1500
+            assertThat(r.irTaxDeduction()).isEqualByComparingTo("928.89");
             assertThat(r.otherDeductions()).isEqualByComparingTo("200.00");
-            assertThat(r.netSalary()).isEqualByComparingTo("9256.39");
+            assertThat(r.netSalary()).isEqualByComparingTo("9842.41");
         }
 
         @Test
@@ -136,7 +136,7 @@ class PayrollServiceTest {
         }
 
         @Test
-        @DisplayName("Haut salaire (30 000 MAD) : tranche à 38 % et frais pro plafonnés à 2 500")
+        @DisplayName("Haut salaire (30 000 MAD) : tranche à 37 % et frais pro plafonnés à 2 916.67")
         void highSalaryTopBracket() {
             givenActiveContract("30000.00");
 
@@ -144,9 +144,9 @@ class PayrollServiceTest {
 
             assertThat(r.cnssDeduction()).isEqualByComparingTo("268.80");
             assertThat(r.amoDeduction()).isEqualByComparingTo("678.00");
-            // imposable = 30000 - 268.80 - 678 - 2500 = 26553.20 -> 26553.20 * 38 % - 2033.33
-            assertThat(r.irTaxDeduction()).isEqualByComparingTo("8056.89");
-            assertThat(r.netSalary()).isEqualByComparingTo("20996.31");
+            // imposable = 30000 - 268.80 - 678 - 2916.67 = 26136.53 -> 26136.53 * 37 % - 2283.33
+            assertThat(r.irTaxDeduction()).isEqualByComparingTo("7387.19");
+            assertThat(r.netSalary()).isEqualByComparingTo("21666.01");
         }
 
         @Test
@@ -206,12 +206,12 @@ class PayrollServiceTest {
          */
         @ParameterizedTest(name = "brut {0} -> IR {1} ({2})")
         @CsvSource({
-            "3200.00, 0.00, imposable 2344.32 - tranche 0 %",
-            "4000.00, 43.04, imposable 2930.40 - tranche 10 %",
-            "6000.00, 212.45, imposable 4395.60 - tranche 20 %",
-            "8000.00, 618.45, imposable 5950.40 - tranche 30 %",
-            "12000.00, 1647.07, imposable 9060.00 - tranche 34 %",
-            "20000.00, 4342.77, imposable 16779.20 - tranche 38 %"
+            "3200.00, 0.00, imposable 1864.32 - tranche 0 %",
+            "6000.00, 16.23, imposable 3495.60 - tranche 10 %",
+            "8000.00, 276.75, imposable 5550.40 - tranche 20 %",
+            "10000.00, 601.56, imposable 7005.20 - tranche 30 %",
+            "12000.00, 1071.40, imposable 8543.33 - tranche 34 %",
+            "20000.00, 3770.81, imposable 16362.53 - tranche 37 %"
         })
         void irFollowsBrackets(String gross, String expectedIr, String comment) {
             givenActiveContract(gross);
