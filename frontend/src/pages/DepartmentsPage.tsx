@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Building2, Briefcase, Plus, Trash2 } from 'lucide-react';
+import { Building2, Briefcase, Plus, Trash2, Pencil, X } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import type { Department, Position } from '../types/sirh';
@@ -7,6 +7,7 @@ import type { Department, Position } from '../types/sirh';
 export default function DepartmentsPage() {
   const { hasAnyRole } = useAuth();
   const canManage = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR', 'ROLE_HR_MANAGER');
+  const canDelete = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR');
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -22,6 +23,8 @@ export default function DepartmentsPage() {
   const [posDeptId, setPosDeptId] = useState('');
   const [posMin, setPosMin] = useState('');
   const [posMax, setPosMax] = useState('');
+  // Poste en cours de modification (null = création)
+  const [editingPos, setEditingPos] = useState<Position | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -77,29 +80,64 @@ export default function DepartmentsPage() {
     }
   };
 
-  const handleCreatePosition = async (e: FormEvent) => {
+  const resetPositionForm = () => {
+    setEditingPos(null);
+    setPosCode('');
+    setPosTitle('');
+    setPosMin('');
+    setPosMax('');
+  };
+
+  const startEditPosition = (p: Position) => {
+    setEditingPos(p);
+    setPosCode(p.code);
+    setPosTitle(p.title);
+    setPosDeptId(String(p.departmentId));
+    setPosMin(p.baseSalaryMin != null ? String(p.baseSalaryMin) : '');
+    setPosMax(p.baseSalaryMax != null ? String(p.baseSalaryMax) : '');
+    setError('');
+  };
+
+  const handleSubmitPosition = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (posMin && posMax && Number(posMin) > Number(posMax)) {
+      setError('Le salaire minimum doit être inférieur ou égal au salaire maximum.');
+      return;
+    }
     const payload = {
       code: posCode.toUpperCase(),
       title: posTitle,
       departmentId: Number(posDeptId),
       baseSalaryMin: posMin ? Number(posMin) : null,
       baseSalaryMax: posMax ? Number(posMax) : null,
+      description: editingPos?.description ?? null,
     };
     try {
-      try {
-        await api.post('/departments/positions', payload);
-      } catch {
+      if (editingPos) {
+        await api.put(`/positions/${editingPos.id}`, payload);
+      } else {
         await api.post('/positions', payload);
       }
-      setPosCode('');
-      setPosTitle('');
-      setPosMin('');
-      setPosMax('');
+      resetPositionForm();
       await loadData();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Erreur lors de la création du poste.');
+      setError(
+        err.response?.data?.message ||
+          (editingPos ? 'Erreur lors de la mise à jour du poste.' : 'Erreur lors de la création du poste.')
+      );
+    }
+  };
+
+  const handleDeletePosition = async (p: Position) => {
+    if (!confirm(`Supprimer le poste « ${p.title} » ?`)) return;
+    setError('');
+    try {
+      await api.delete(`/positions/${p.id}`);
+      if (editingPos?.id === p.id) resetPositionForm();
+      await loadData();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Suppression impossible (poste occupé par des employés ou lié à des offres).');
     }
   };
 
@@ -184,13 +222,17 @@ export default function DepartmentsPage() {
                   <td className="px-6 py-3.5 text-slate-500">{d.description || '—'}</td>
                   {canManage && (
                     <td className="px-6 py-3.5 text-right">
-                      <button
-                        onClick={() => handleDeleteDepartment(d.id)}
-                        className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
-                        title="Supprimer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canDelete ? (
+                        <button
+                          onClick={() => handleDeleteDepartment(d.id)}
+                          className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -202,10 +244,15 @@ export default function DepartmentsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {canManage && (
-          <form onSubmit={handleCreatePosition} className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4 h-fit">
+          <form onSubmit={handleSubmitPosition} className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4 h-fit">
             <div className="flex items-center gap-2 text-slate-900 font-semibold">
               <Briefcase className="w-5 h-5 text-indigo-600" />
-              <h3>Nouveau poste</h3>
+              <h3 className="flex-1">{editingPos ? `Modifier ${editingPos.code}` : 'Nouveau poste'}</h3>
+              {editingPos && (
+                <button type="button" onClick={resetPositionForm} className="text-slate-400 hover:text-slate-600 cursor-pointer" title="Annuler">
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Département *</label>
@@ -270,7 +317,15 @@ export default function DepartmentsPage() {
               type="submit"
               className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg cursor-pointer"
             >
-              <Plus className="w-4 h-4" /> Ajouter le poste
+              {editingPos ? (
+                <>
+                  <Pencil className="w-4 h-4" /> Enregistrer les modifications
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" /> Ajouter le poste
+                </>
+              )}
             </button>
           </form>
         )}
@@ -286,6 +341,7 @@ export default function DepartmentsPage() {
                 <th className="px-6 py-3 font-medium">Poste</th>
                 <th className="px-6 py-3 font-medium">Département</th>
                 <th className="px-6 py-3 font-medium text-right">Fourchette salariale</th>
+                {canManage && <th className="px-6 py-3 font-medium text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -299,11 +355,31 @@ export default function DepartmentsPage() {
                       ? `${p.baseSalaryMin ?? '—'} - ${p.baseSalaryMax ?? '—'} MAD`
                       : 'Non définie'}
                   </td>
+                  {canManage && (
+                    <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                      <button
+                        onClick={() => startEditPosition(p)}
+                        className="text-slate-500 hover:text-indigo-600 p-1 cursor-pointer"
+                        title="Modifier"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      {canDelete && (
+                        <button
+                          onClick={() => handleDeletePosition(p)}
+                          className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
               {positions.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-6 text-center text-slate-400">
+                  <td colSpan={canManage ? 5 : 4} className="px-6 py-6 text-center text-slate-400">
                     Aucun poste enregistré pour le moment.
                   </td>
                 </tr>
