@@ -21,20 +21,21 @@ const attBadge: Record<AttendanceStatus, string> = {
 };
 
 export default function AttendancesPage() {
-  const { hasAnyRole } = useAuth();
+  const { user, hasAnyRole } = useAuth();
   const canViewAll = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR', 'ROLE_HR_MANAGER', 'ROLE_MANAGER');
   const canRecordManual = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR', 'ROLE_HR_MANAGER');
 
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [records, setRecords] = useState<Attendance[]>([]);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Saisie manuelle RH
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  // Saisie / correction manuelle RH
   const [showManual, setShowManual] = useState(false);
   const emptyManual = () => ({
-    employeeId: '',
+    employeeId: selectedEmployeeId || '',
     workDate: selectedDate,
     checkIn: '09:00',
     checkOut: '17:00',
@@ -43,11 +44,31 @@ export default function AttendancesPage() {
   });
   const [manual, setManual] = useState(emptyManual);
 
-  useEffect(() => {
-    if (canRecordManual) {
-      api.get<Employee[]>('/employees').then((r) => setEmployees(r.data)).catch(() => {});
+  const loadData = async () => {
+    try {
+      if (canViewAll) {
+        const [res, empRes] = await Promise.all([
+          api.get<Attendance[]>(`/attendances?date=${selectedDate}`),
+          api.get<Employee[]>('/employees').catch(() => ({ data: [] as Employee[] })),
+        ]);
+        setRecords(res.data);
+        setEmployees(empRes.data);
+        if (empRes.data.length > 0 && !selectedEmployeeId) {
+          const ownEmp = empRes.data.find((e) => e.workEmail === user?.email);
+          setSelectedEmployeeId(String(ownEmp ? ownEmp.id : empRes.data[0].id));
+        }
+      } else {
+        const res = await api.get<Attendance[]>('/attendances/me');
+        setRecords(res.data);
+      }
+    } catch {
+      setError('Impossible de charger les pointages.');
     }
-  }, []);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [selectedDate]);
 
   const openManual = (record?: Attendance) => {
     setError('');
@@ -97,30 +118,16 @@ export default function AttendancesPage() {
     }
   };
 
-  const loadData = async () => {
-    try {
-      if (canViewAll) {
-        const res = await api.get<Attendance[]>(`/attendances?date=${selectedDate}`);
-        setRecords(res.data);
-      } else {
-        const res = await api.get<Attendance[]>('/attendances/me');
-        setRecords(res.data);
-      }
-    } catch {
-      setError('Impossible de charger les pointages.');
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, [selectedDate]);
-
   const handleCheckIn = async (remote = false) => {
     setError('');
     setMessage('');
     try {
-      await api.post('/attendances/check-in', remote ? { status: 'REMOTE', note: 'Télétravail' } : {});
-      setMessage('Pointage d’entrée enregistré.');
+      const payload: Record<string, unknown> = remote ? { status: 'REMOTE', note: 'Télétravail' } : {};
+      if (canViewAll && selectedEmployeeId) {
+        payload.employeeId = Number(selectedEmployeeId);
+      }
+      await api.post('/attendances/check-in', payload);
+      setMessage(remote ? 'Pointage télétravail enregistré.' : 'Pointage d’entrée enregistré.');
       await loadData();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Erreur lors du pointage d’entrée.');
@@ -131,13 +138,26 @@ export default function AttendancesPage() {
     setError('');
     setMessage('');
     try {
-      await api.post('/attendances/check-out');
+      const payload: Record<string, unknown> = {};
+      if (canViewAll && selectedEmployeeId) {
+        payload.employeeId = Number(selectedEmployeeId);
+      }
+      await api.post('/attendances/check-out', payload);
       setMessage('Pointage de sortie enregistré.');
       await loadData();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Erreur lors du pointage de sortie.');
     }
   };
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const currentEmpRecord = records.find(
+    (r) =>
+      r.workDate === todayStr &&
+      (!canViewAll || !selectedEmployeeId || String(r.employeeId) === selectedEmployeeId)
+  );
+  const hasCheckedInToday = Boolean(currentEmpRecord?.checkIn);
+  const hasCheckedOutToday = Boolean(currentEmpRecord?.checkOut);
 
   return (
     <div className="space-y-6">
@@ -148,21 +168,38 @@ export default function AttendancesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {canViewAll && (
+            <select
+              value={selectedEmployeeId}
+              onChange={(e) => setSelectedEmployeeId(e.target.value)}
+              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white min-w-[210px]"
+            >
+              {employees.length === 0 && <option value="">Aucun employé créé</option>}
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.matricule} — {emp.firstName} {emp.lastName}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             onClick={() => handleCheckIn(false)}
-            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg cursor-pointer"
+            disabled={hasCheckedInToday || (canViewAll && employees.length === 0)}
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg cursor-pointer"
           >
             <LogIn className="w-4 h-4" /> Pointer Entrée
           </button>
           <button
             onClick={() => handleCheckIn(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg cursor-pointer"
+            disabled={hasCheckedInToday || (canViewAll && employees.length === 0)}
+            className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg cursor-pointer"
           >
             <LogIn className="w-4 h-4" /> Télétravail
           </button>
           <button
             onClick={handleCheckOut}
-            className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold rounded-lg cursor-pointer"
+            disabled={!hasCheckedInToday || hasCheckedOutToday}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-sm font-semibold rounded-lg cursor-pointer"
           >
             <LogOut className="w-4 h-4" /> Pointer Sortie
           </button>

@@ -9,8 +9,13 @@ import java.time.LocalTime;
 public class AttendanceDtos {
 
     public record CheckInRequest(
+        Long employeeId,
         AttendanceStatus status,
         String note
+    ) {}
+
+    public record CheckOutRequest(
+        Long employeeId
     ) {}
 
     public record ManualAttendanceRequest(
