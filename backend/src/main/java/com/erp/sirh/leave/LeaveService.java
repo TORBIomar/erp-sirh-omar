@@ -28,7 +28,12 @@ public class LeaveService {
 
     @Transactional
     public List<LeaveBalanceResponse> getMyBalances(String email, Integer year) {
-        Employee emp = resolveEmployeeByEmail(email);
+        Employee emp;
+        try {
+            emp = resolveEmployeeByEmail(email);
+        } catch (ResourceNotFoundException ex) {
+            return List.of();
+        }
         int targetYear = (year != null) ? year : LocalDate.now().getYear();
         ensureBalancesInitialized(emp, targetYear);
         return leaveBalanceRepository.findByEmployeeIdAndYear(emp.getId(), targetYear).stream()
