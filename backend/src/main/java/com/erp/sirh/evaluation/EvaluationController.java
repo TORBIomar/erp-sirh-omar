@@ -1,0 +1,130 @@
+package com.erp.sirh.evaluation;
+
+import com.erp.sirh.common.ResourceNotFoundException;
+import com.erp.sirh.employee.Employee;
+import com.erp.sirh.employee.EmployeeRepository;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/evaluations")
+@RequiredArgsConstructor
+public class EvaluationController {
+
+    private final EvaluationRepository evaluationRepository;
+    private final EmployeeRepository employeeRepository;
+
+    public record CreateEvaluationRequest(
+        @NotNull Long employeeId,
+        Long evaluatorId,
+        @NotBlank String reviewPeriod,
+        @NotNull LocalDate reviewDate,
+        @DecimalMin("0.0") @DecimalMax("5.0") BigDecimal overallScore,
+        String objectivesAchieved,
+        String strengths,
+        String areasForImprovement,
+        EvaluationStatus status
+    ) {}
+
+    public record EvaluationResponse(
+        Long id,
+        Long employeeId,
+        String employeeFullName,
+        Long evaluatorId,
+        String evaluatorFullName,
+        String reviewPeriod,
+        LocalDate reviewDate,
+        BigDecimal overallScore,
+        String objectivesAchieved,
+        String strengths,
+        String areasForImprovement,
+        EvaluationStatus status
+    ) {}
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR', 'HR_MANAGER', 'MANAGER')")
+    @Transactional(readOnly = true)
+    public List<EvaluationResponse> getAllEvaluations() {
+        return evaluationRepository.findAll().stream().map(this::toResponse).toList();
+    }
+
+    @GetMapping("/me")
+    @Transactional(readOnly = true)
+    public List<EvaluationResponse> getMyEvaluations(Authentication auth) {
+        Employee emp = employeeRepository.findByUserEmail(auth.getName())
+            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable"));
+        return evaluationRepository.findByEmployeeIdOrderByReviewDateDesc(emp.getId()).stream()
+            .map(this::toResponse)
+            .toList();
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR', 'HR_MANAGER', 'MANAGER')")
+    @Transactional
+    public ResponseEntity<EvaluationResponse> createEvaluation(
+        @Valid @RequestBody CreateEvaluationRequest req,
+        Authentication auth
+    ) {
+        Employee emp = employeeRepository.findById(req.employeeId())
+            .orElseThrow(() -> new ResourceNotFoundException("Employé introuvable : ID " + req.employeeId()));
+
+        Employee evaluator = (req.evaluatorId() != null)
+            ? employeeRepository.findById(req.evaluatorId())
+                .orElseThrow(() -> new ResourceNotFoundException("Évaluateur introuvable : ID " + req.evaluatorId()))
+            : employeeRepository.findByUserEmail(auth.getName()).orElse(emp);
+
+        Evaluation saved = evaluationRepository.save(Evaluation.builder()
+            .employee(emp)
+            .evaluator(evaluator)
+            .reviewPeriod(req.reviewPeriod().trim())
+            .reviewDate(req.reviewDate())
+            .overallScore(req.overallScore())
+            .objectivesAchieved(req.objectivesAchieved())
+            .strengths(req.strengths())
+            .areasForImprovement(req.areasForImprovement())
+            .status(req.status() != null ? req.status() : EvaluationStatus.SUBMITTED)
+            .build());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(saved));
+    }
+
+    @PatchMapping("/{id}/acknowledge")
+    @Transactional
+    public ResponseEntity<EvaluationResponse> acknowledgeEvaluation(@PathVariable Long id) {
+        Evaluation ev = evaluationRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Évaluation introuvable : ID " + id));
+        ev.setStatus(EvaluationStatus.ACKNOWLEDGED);
+        return ResponseEntity.ok(toResponse(evaluationRepository.save(ev)));
+    }
+
+    private EvaluationResponse toResponse(Evaluation e) {
+        return new EvaluationResponse(
+            e.getId(),
+            e.getEmployee().getId(),
+            e.getEmployee().getFirstName() + " " + e.getEmployee().getLastName(),
+            e.getEvaluator().getId(),
+            e.getEvaluator().getFirstName() + " " + e.getEvaluator().getLastName(),
+            e.getReviewPeriod(),
+            e.getReviewDate(),
+            e.getOverallScore(),
+            e.getObjectivesAchieved(),
+            e.getStrengths(),
+            e.getAreasForImprovement(),
+            e.getStatus()
+        );
+    }
+}
