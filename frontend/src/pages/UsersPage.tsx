@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ShieldCheck, UserPlus, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, UserPlus, CheckCircle2, KeyRound } from 'lucide-react';
 import api from '../services/api';
 import type { Employee, RoleName } from '../types/sirh';
 
@@ -9,17 +9,25 @@ interface CreatedAccount {
   createdAt: string;
 }
 
-const AVAILABLE_ROLES: { value: RoleName; label: string; desc: string }[] = [
-  { value: 'ROLE_EMPLOYEE', label: 'Collaborateur (ROLE_EMPLOYEE)', desc: 'Accès espace personnel, pointage, congés et bulletins' },
-  { value: 'ROLE_MANAGER', label: 'Manager (ROLE_MANAGER)', desc: 'Validation N+1 des congés et évaluations équipe' },
-  { value: 'ROLE_HR_MANAGER', label: 'Responsable RH (ROLE_HR_MANAGER)', desc: 'Gestion employés, contrats, recrutement et formations' },
-  { value: 'ROLE_PAYROLL_MANAGER', label: 'Gestionnaire Paie (ROLE_PAYROLL_MANAGER)', desc: 'Génération et validation des bulletins de paie' },
-  { value: 'ROLE_HR_DIRECTOR', label: 'Directeur RH (ROLE_HR_DIRECTOR)', desc: 'Supervision complète RH, paie et habilitations' },
-  { value: 'ROLE_ADMIN', label: 'Administrateur (ROLE_ADMIN)', desc: 'Accès total système et sécurité' },
+interface RoleItem {
+  code: string;
+  label: string;
+  description: string;
+  systemRole: boolean;
+}
+
+const DEFAULT_ROLES: RoleItem[] = [
+  { code: 'ROLE_EMPLOYEE', label: 'Collaborateur', description: 'Accès espace personnel, pointage, congés et bulletins', systemRole: true },
+  { code: 'ROLE_MANAGER', label: 'Manager', description: 'Validation N+1 des congés et évaluations équipe', systemRole: true },
+  { code: 'ROLE_HR_MANAGER', label: 'Responsable RH', description: 'Gestion employés, contrats, recrutement et formations', systemRole: true },
+  { code: 'ROLE_PAYROLL_MANAGER', label: 'Gestionnaire Paie', description: 'Génération et validation des bulletins de paie', systemRole: true },
+  { code: 'ROLE_HR_DIRECTOR', label: 'Directeur RH', description: 'Supervision complète RH, paie et habilitations', systemRole: true },
+  { code: 'ROLE_ADMIN', label: 'Administrateur', description: 'Accès total système et sécurité', systemRole: true },
 ];
 
 export default function UsersPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [rolesList, setRolesList] = useState<RoleItem[]>(DEFAULT_ROLES);
   const [createdAccounts, setCreatedAccounts] = useState<CreatedAccount[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [email, setEmail] = useState('');
@@ -29,8 +37,25 @@ export default function UsersPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // Formulaire création de rôle par l'admin
+  const [roleCode, setRoleCode] = useState('');
+  const [roleLabel, setRoleLabel] = useState('');
+  const [roleDesc, setRoleDesc] = useState('');
+  const [roleLoading, setRoleLoading] = useState(false);
+
+  const loadRoles = () => {
+    api.get<RoleItem[]>('/auth/roles')
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setRolesList(res.data);
+        }
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     api.get<Employee[]>('/employees').then((res) => setEmployees(res.data)).catch(() => {});
+    loadRoles();
   }, []);
 
   const handleEmployeeSelect = (empId: string) => {
@@ -50,6 +75,29 @@ export default function UsersPage() {
     setSelectedRoles((prev) =>
       prev.includes(role) ? (prev.length > 1 ? prev.filter((r) => r !== role) : prev) : [...prev, role]
     );
+  };
+
+  const handleCreateRole = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setRoleLoading(true);
+    try {
+      const res = await api.post<RoleItem>('/auth/roles', {
+        code: roleCode.trim(),
+        label: roleLabel.trim(),
+        description: roleDesc.trim() || null,
+      });
+      setRolesList((prev) => (prev.some((r) => r.code === res.data.code) ? prev : [...prev, res.data]));
+      setSuccess(`Rôle ${res.data.code} (${res.data.label}) créé avec succès.`);
+      setRoleCode('');
+      setRoleLabel('');
+      setRoleDesc('');
+    } catch (err: any) {
+      setError(err.response?.data?.message || err.response?.data?.error || 'Impossible de créer le rôle.');
+    } finally {
+      setRoleLoading(false);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -84,7 +132,7 @@ export default function UsersPage() {
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Utilisateurs & Habilitations RBAC</h2>
-        <p className="text-sm text-slate-500 mt-1">Création des accès applicatifs et attribution des rôles métier</p>
+        <p className="text-sm text-slate-500 mt-1">Création des rôles, des accès applicatifs et attribution des habilitations</p>
       </div>
 
       {error && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">{error}</div>}
@@ -94,6 +142,61 @@ export default function UsersPage() {
           <span>{success}</span>
         </div>
       )}
+
+      {/* Création d'un nouveau rôle par l'administrateur */}
+      <form onSubmit={handleCreateRole} className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
+        <div className="flex items-center gap-2 font-semibold text-slate-900">
+          <KeyRound className="w-5 h-5 text-indigo-600" />
+          <h3>Créer un nouveau rôle (Administrateur)</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Code du rôle *</label>
+            <input
+              type="text"
+              required
+              placeholder="ex. IT_SUPPORT ou ROLE_AUDITOR"
+              value={roleCode}
+              onChange={(e) => setRoleCode(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Intitulé / Libellé *</label>
+            <input
+              type="text"
+              required
+              placeholder="ex. Support Informatique"
+              value={roleLabel}
+              onChange={(e) => setRoleLabel(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Description (optionnel)</label>
+            <input
+              type="text"
+              placeholder="Périmètre d'action du rôle..."
+              value={roleDesc}
+              onChange={(e) => setRoleDesc(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={roleLoading}
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg cursor-pointer"
+          >
+            {roleLoading ? 'Création du rôle...' : 'Ajouter le rôle'}
+          </button>
+        </div>
+      </form>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <form onSubmit={handleSubmit} className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-5">
@@ -148,25 +251,45 @@ export default function UsersPage() {
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-2">Rôles attribués *</label>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {AVAILABLE_ROLES.map((role) => {
-                const active = selectedRoles.includes(role.value);
+              {rolesList.filter((r) => r.systemRole).map((role) => {
+                const roleCodeTyped = role.code as RoleName;
+                const active = selectedRoles.includes(roleCodeTyped);
                 return (
                   <label
-                    key={role.value}
-                    onClick={() => toggleRole(role.value)}
+                    key={role.code}
+                    onClick={() => toggleRole(roleCodeTyped)}
                     className={`p-3 rounded-lg border cursor-pointer transition flex items-start gap-3 ${
                       active ? 'border-indigo-600 bg-indigo-50/60' : 'border-slate-200 hover:bg-slate-50'
                     }`}
                   >
                     <input type="checkbox" checked={active} onChange={() => {}} className="mt-1 accent-indigo-600" />
                     <div>
-                      <div className="text-xs font-semibold text-slate-900">{role.label}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{role.desc}</div>
+                      <div className="text-xs font-semibold text-slate-900">
+                        {role.label} ({role.code})
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">{role.description}</div>
                     </div>
                   </label>
                 );
               })}
             </div>
+
+            {rolesList.some((r) => !r.systemRole) && (
+              <div className="mt-4">
+                <p className="text-xs font-semibold uppercase text-indigo-700 mb-2">Rôles personnalisés enregistrés</p>
+                <div className="flex flex-wrap gap-2">
+                  {rolesList.filter((r) => !r.systemRole).map((r) => (
+                    <span
+                      key={r.code}
+                      title={r.description}
+                      className="px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-xs font-mono text-indigo-800"
+                    >
+                      {r.code} — {r.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end">

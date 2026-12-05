@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS custom_roles (
+    id BIGSERIAL PRIMARY KEY,
+    code VARCHAR(60) NOT NULL UNIQUE,
+    label VARCHAR(120) NOT NULL,
+    description VARCHAR(255)
+);

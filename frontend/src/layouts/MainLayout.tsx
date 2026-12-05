@@ -9,7 +9,7 @@ import {
   Banknote,
   Briefcase,
   GraduationCap,
-  Award,
+  Award, ShieldCheck,
   LogOut,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -25,6 +25,7 @@ const navItems = [
   { to: '/recruitment', label: 'Recrutement', icon: Briefcase },
   { to: '/trainings', label: 'Formations', icon: GraduationCap },
   { to: '/evaluations', label: 'Évaluations', icon: Award },
+  { to: '/users', label: 'Utilisateurs & Rôles', icon: ShieldCheck },
 ];
 
 export default function MainLayout() {

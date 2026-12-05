@@ -13,6 +13,7 @@ import PayrollPage from './pages/PayrollPage';
 import RecruitmentPage from './pages/RecruitmentPage';
 import TrainingsPage from './pages/TrainingsPage';
 import EvaluationsPage from './pages/EvaluationsPage';
+import UsersPage from './pages/UsersPage';
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
               <Route path="/recruitment" element={<RecruitmentPage />} />
               <Route path="/trainings" element={<TrainingsPage />} />
               <Route path="/evaluations" element={<EvaluationsPage />} />
+              <Route path="/users" element={<UsersPage />} />
             </Route>
           </Route>
 

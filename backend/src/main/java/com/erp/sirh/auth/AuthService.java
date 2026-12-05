@@ -22,6 +22,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final CustomRoleRepository customRoleRepository;
 
     public AuthResponse login(LoginRequest request) {
         authenticationManager.authenticate(
@@ -74,5 +75,59 @@ public class AuthService {
             .sorted()
             .toList();
         return new UserSummaryResponse(user.getId(), user.getEmail(), user.isEnabled(), roleNames);
+    }
+
+    public List<RoleResponse> getAllRoles() {
+        List<RoleResponse> result = new java.util.ArrayList<>();
+        for (RoleName rn : RoleName.values()) {
+            String desc = switch (rn) {
+                case ROLE_ADMIN -> "Accès total système et sécurité";
+                case ROLE_HR_DIRECTOR -> "Supervision complète RH, paie et habilitations";
+                case ROLE_HR_MANAGER -> "Gestion employés, contrats, recrutement et formations";
+                case ROLE_PAYROLL_MANAGER -> "Génération et validation des bulletins de paie";
+                case ROLE_MANAGER -> "Validation N+1 des congés et évaluations équipe";
+                case ROLE_EMPLOYEE -> "Accès espace personnel, pointage, congés et bulletins";
+            };
+            result.add(new RoleResponse(rn.name(), rn.name().replace("ROLE_", "").replace("_", " "), desc, true));
+        }
+        customRoleRepository.findAll().stream()
+            .sorted(java.util.Comparator.comparing(CustomRole::getCode))
+            .forEach(cr -> result.add(new RoleResponse(
+                cr.getCode(),
+                cr.getLabel(),
+                cr.getDescription() != null ? cr.getDescription() : "Rôle personnalisé créé par l'administrateur",
+                false
+            )));
+        return result;
+    }
+
+    @Transactional
+    public RoleResponse createRole(CreateRoleRequest request) {
+        String normalizedCode = request.code().trim().toUpperCase().replaceAll("[^A-Z0-9]+", "_").replaceAll("^_+|_+$", "");
+        if (normalizedCode.isBlank()) {
+            throw new IllegalArgumentException("Le code du rôle est invalide");
+        }
+        if (!normalizedCode.startsWith("ROLE_")) {
+            normalizedCode = "ROLE_" + normalizedCode;
+        }
+        String finalCode = normalizedCode;
+
+        boolean existsInEnum = java.util.Arrays.stream(RoleName.values()).anyMatch(rn -> rn.name().equals(finalCode));
+        if (existsInEnum || customRoleRepository.existsByCode(finalCode)) {
+            throw new IllegalArgumentException("Un rôle existe déjà avec le code : " + finalCode);
+        }
+
+        CustomRole saved = customRoleRepository.save(CustomRole.builder()
+            .code(finalCode)
+            .label(request.label().trim())
+            .description(request.description() != null && !request.description().isBlank() ? request.description().trim() : null)
+            .build());
+
+        return new RoleResponse(
+            saved.getCode(),
+            saved.getLabel(),
+            saved.getDescription() != null ? saved.getDescription() : "Rôle personnalisé créé par l'administrateur",
+            false
+        );
     }
 }
