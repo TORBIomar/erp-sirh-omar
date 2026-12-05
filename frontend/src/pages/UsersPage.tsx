@@ -1,13 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ShieldCheck, UserPlus, CheckCircle2, KeyRound } from 'lucide-react';
+import { ShieldCheck, UserPlus, CheckCircle2, KeyRound, RefreshCw } from 'lucide-react';
 import api from '../services/api';
-import type { Employee, RoleName } from '../types/sirh';
-
-interface CreatedAccount {
-  email: string;
-  roles: RoleName[];
-  createdAt: string;
-}
+import type { Employee, RoleName, UserAccount } from '../types/sirh';
 
 interface RoleItem {
   code: string;
@@ -28,7 +22,9 @@ const DEFAULT_ROLES: RoleItem[] = [
 export default function UsersPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [rolesList, setRolesList] = useState<RoleItem[]>(DEFAULT_ROLES);
-  const [createdAccounts, setCreatedAccounts] = useState<CreatedAccount[]>([]);
+  const [accounts, setAccounts] = useState<UserAccount[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState('');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -53,10 +49,22 @@ export default function UsersPage() {
       .catch(() => {});
   };
 
+  const loadAccounts = () => {
+    setAccountsLoading(true);
+    setAccountsError('');
+    api.get<UserAccount[]>('/auth/users')
+      .then((res) => setAccounts(res.data))
+      .catch(() => setAccountsError('Impossible de charger la liste des comptes.'))
+      .finally(() => setAccountsLoading(false));
+  };
+
   useEffect(() => {
     api.get<Employee[]>('/employees').then((res) => setEmployees(res.data)).catch(() => {});
     loadRoles();
+    loadAccounts();
   }, []);
+
+  const roleDisplayName = (code: string) => rolesList.find((r) => r.code === code)?.label ?? code.replace('ROLE_', '');
 
   const handleEmployeeSelect = (empId: string) => {
     setSelectedEmployeeId(empId);
@@ -112,10 +120,7 @@ export default function UsersPage() {
         roles: selectedRoles,
         employeeId: selectedEmployeeId ? Number(selectedEmployeeId) : null,
       });
-      setCreatedAccounts((prev) => [
-        { email: email.trim(), roles: selectedRoles, createdAt: new Date().toLocaleTimeString('fr-FR') },
-        ...prev,
-      ]);
+      loadAccounts();
       setSuccess(`Compte ${email.trim()} créé avec succès.`);
       setEmail('');
       setPassword('');
@@ -198,8 +203,7 @@ export default function UsersPage() {
         </div>
       </form>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <form onSubmit={handleSubmit} className="lg:col-span-2 bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-5">
+      <form onSubmit={handleSubmit} className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-5">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <UserPlus className="w-5 h-5 text-indigo-600" />
             <h3>Créer un nouvel accès utilisateur</h3>
@@ -301,42 +305,85 @@ export default function UsersPage() {
               {loading ? 'Création en cours...' : 'Créer le compte utilisateur'}
             </button>
           </div>
-        </form>
+      </form>
 
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4 h-fit">
+      <section className="bg-white rounded-xl border border-slate-200 shadow-xs">
+        <div className="flex items-center justify-between p-6 pb-4">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <ShieldCheck className="w-5 h-5 text-indigo-600" />
-            <h3>Accès actifs & créations</h3>
+            <h3>Comptes utilisateurs existants</h3>
+            {!accountsLoading && !accountsError && (
+              <span className="ml-1 px-2 py-0.5 rounded-full bg-slate-100 text-xs font-medium text-slate-600">{accounts.length}</span>
+            )}
           </div>
-
-          {createdAccounts.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase text-emerald-700">Créés dans cette session</p>
-              {createdAccounts.map((acc, idx) => (
-                <div key={idx} className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs space-y-1">
-                  <div className="font-semibold text-slate-900">{acc.email}</div>
-                  <div className="text-emerald-700 font-mono">{acc.roles.join(', ')}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase text-slate-500">Collaborateurs avec compte lié</p>
-            <div className="divide-y divide-slate-100">
-              {employees.filter((e) => e.workEmail).map((emp) => (
-                <div key={emp.id} className="py-2 text-xs flex items-center justify-between">
-                  <div>
-                    <div className="font-medium text-slate-800">{emp.firstName} {emp.lastName}</div>
-                    <div className="text-slate-500">{emp.workEmail}</div>
-                  </div>
-                  <span className="font-mono text-indigo-600">{emp.matricule}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={loadAccounts}
+            title="Actualiser la liste"
+            aria-label="Actualiser la liste"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${accountsLoading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
-      </div>
+
+        {accountsError ? (
+          <div className="mx-6 mb-6 p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">{accountsError}</div>
+        ) : accountsLoading && accounts.length === 0 ? (
+          <div className="px-6 pb-6 text-sm text-slate-500">Chargement des comptes...</div>
+        ) : accounts.length === 0 ? (
+          <div className="px-6 pb-6 text-sm text-slate-500">Aucun compte pour le moment. Créez le premier accès avec le formulaire ci-dessus.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-y border-slate-200">
+                <tr>
+                  <th className="text-left font-semibold px-6 py-3">Email</th>
+                  <th className="text-left font-semibold px-6 py-3">Employé lié</th>
+                  <th className="text-left font-semibold px-6 py-3">Rôles</th>
+                  <th className="text-left font-semibold px-6 py-3">Statut</th>
+                  <th className="text-left font-semibold px-6 py-3">Créé le</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {accounts.map((acc) => (
+                  <tr key={acc.id} className="hover:bg-slate-50">
+                    <td className="px-6 py-3 font-medium text-slate-900">{acc.email}</td>
+                    <td className="px-6 py-3 text-slate-600">
+                      {acc.employeeName ? (
+                        <>
+                          {acc.employeeName} <span className="font-mono text-xs text-indigo-600">{acc.employeeMatricule}</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">Compte autonome</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-3">
+                      <div className="flex flex-wrap gap-1">
+                        {acc.roles.map((r) => (
+                          <span key={r} className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-xs text-indigo-800">
+                            {roleDisplayName(r)}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-6 py-3">
+                      {acc.enabled ? (
+                        <span className="text-xs font-medium text-emerald-700">Actif</span>
+                      ) : (
+                        <span className="text-xs font-medium text-slate-500">Désactivé</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-3 text-slate-500">
+                      {acc.createdAt ? new Date(acc.createdAt).toLocaleDateString('fr-FR') : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

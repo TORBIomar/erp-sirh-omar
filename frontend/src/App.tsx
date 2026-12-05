@@ -1,6 +1,8 @@
+import type { ComponentType } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
+import RoleRoute from './routes/RoleRoute';
 import MainLayout from './layouts/MainLayout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -15,6 +17,20 @@ import TrainingsPage from './pages/TrainingsPage';
 import EvaluationsPage from './pages/EvaluationsPage';
 import UsersPage from './pages/UsersPage';
 
+const appRoutes: { path: string; Page: ComponentType }[] = [
+  { path: '/', Page: DashboardPage },
+  { path: '/departments', Page: DepartmentsPage },
+  { path: '/employees', Page: EmployeesPage },
+  { path: '/contracts', Page: ContractsPage },
+  { path: '/leaves', Page: LeavesPage },
+  { path: '/attendances', Page: AttendancesPage },
+  { path: '/payroll', Page: PayrollPage },
+  { path: '/recruitment', Page: RecruitmentPage },
+  { path: '/trainings', Page: TrainingsPage },
+  { path: '/evaluations', Page: EvaluationsPage },
+  { path: '/users', Page: UsersPage },
+];
+
 export default function App() {
   return (
     <AuthProvider>
@@ -24,17 +40,11 @@ export default function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<MainLayout />}>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/departments" element={<DepartmentsPage />} />
-              <Route path="/employees" element={<EmployeesPage />} />
-              <Route path="/contracts" element={<ContractsPage />} />
-              <Route path="/leaves" element={<LeavesPage />} />
-              <Route path="/attendances" element={<AttendancesPage />} />
-              <Route path="/payroll" element={<PayrollPage />} />
-              <Route path="/recruitment" element={<RecruitmentPage />} />
-              <Route path="/trainings" element={<TrainingsPage />} />
-              <Route path="/evaluations" element={<EvaluationsPage />} />
-              <Route path="/users" element={<UsersPage />} />
+              {appRoutes.map(({ path, Page }) => (
+                <Route key={path} element={<RoleRoute path={path} />}>
+                  <Route path={path} element={<Page />} />
+                </Route>
+              ))}
             </Route>
           </Route>
 

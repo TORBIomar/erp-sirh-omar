@@ -245,3 +245,13 @@ export interface Evaluation {
   areasForImprovement?: string;
   status: 'DRAFT' | 'SUBMITTED' | 'ACKNOWLEDGED';
 }
+export interface UserAccount {
+  id: number;
+  email: string;
+  enabled: boolean;
+  roles: string[];
+  createdAt: string | null;
+  employeeId: number | null;
+  employeeMatricule: string | null;
+  employeeName: string | null;
+}
