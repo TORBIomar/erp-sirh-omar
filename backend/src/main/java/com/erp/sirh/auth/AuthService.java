@@ -1,6 +1,8 @@
 package com.erp.sirh.auth;
 
 import com.erp.sirh.common.ResourceNotFoundException;
+import com.erp.sirh.employee.Employee;
+import com.erp.sirh.employee.EmployeeRepository;
 import com.erp.sirh.security.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -9,7 +11,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,6 +27,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final CustomRoleRepository customRoleRepository;
+    private final EmployeeRepository employeeRepository;
 
     public AuthResponse login(LoginRequest request) {
         authenticationManager.authenticate(
@@ -67,6 +72,29 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
             .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable"));
         return toSummary(user);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserAccountResponse> getAllUsers() {
+        Map<Long, Employee> employeesByUserId = employeeRepository.findByUserIsNotNull().stream()
+            .collect(Collectors.toMap(e -> e.getUser().getId(), e -> e, (a, b) -> a));
+
+        return userRepository.findAll().stream()
+            .sorted(Comparator.comparing(User::getEmail, String.CASE_INSENSITIVE_ORDER))
+            .map(user -> {
+                Employee emp = employeesByUserId.get(user.getId());
+                return new UserAccountResponse(
+                    user.getId(),
+                    user.getEmail(),
+                    Boolean.TRUE.equals(user.getEnabled()),
+                    user.getRoles().stream().map(r -> r.getName().name()).sorted().toList(),
+                    user.getCreatedAt(),
+                    emp != null ? emp.getId() : null,
+                    emp != null ? emp.getMatricule() : null,
+                    emp != null ? emp.getFirstName() + " " + emp.getLastName() : null
+                );
+            })
+            .toList();
     }
 
     private UserSummaryResponse toSummary(User user) {
