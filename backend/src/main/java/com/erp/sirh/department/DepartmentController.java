@@ -21,7 +21,7 @@ public class DepartmentController {
         return departmentService.getAllDepartments();
     }
 
-    @GetMapping("/departments/{id}")
+    @GetMapping("/departments/{id:\\d+}")
     public ResponseEntity<DepartmentResponse> getDepartmentById(@PathVariable Long id) {
         return ResponseEntity.ok(departmentService.getDepartmentById(id));
     }
@@ -32,7 +32,7 @@ public class DepartmentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(departmentService.createDepartment(request));
     }
 
-    @PutMapping("/departments/{id}")
+    @PutMapping("/departments/{id:\\d+}")
     @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR', 'HR_MANAGER')")
     public ResponseEntity<DepartmentResponse> updateDepartment(
         @PathVariable Long id,
@@ -41,7 +41,7 @@ public class DepartmentController {
         return ResponseEntity.ok(departmentService.updateDepartment(id, request));
     }
 
-    @DeleteMapping("/departments/{id}")
+    @DeleteMapping("/departments/{id:\\d+}")
     @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR')")
     public ResponseEntity<Void> deleteDepartment(@PathVariable Long id) {
         departmentService.deleteDepartment(id);
