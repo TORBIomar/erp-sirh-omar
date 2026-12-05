@@ -8,6 +8,7 @@ interface RoleItem {
   label: string;
   description: string;
   systemRole: boolean;
+  grantedRoles?: string[];
 }
 
 const DEFAULT_ROLES: RoleItem[] = [
@@ -28,7 +29,7 @@ export default function UsersPage() {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedRoles, setSelectedRoles] = useState<RoleName[]>(['ROLE_EMPLOYEE']);
+  const [selectedRoles, setSelectedRoles] = useState<string[]>(['ROLE_EMPLOYEE']);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -37,6 +38,7 @@ export default function UsersPage() {
   const [roleCode, setRoleCode] = useState('');
   const [roleLabel, setRoleLabel] = useState('');
   const [roleDesc, setRoleDesc] = useState('');
+  const [roleGranted, setRoleGranted] = useState<RoleName[]>(['ROLE_EMPLOYEE']);
   const [roleLoading, setRoleLoading] = useState(false);
 
   const loadRoles = () => {
@@ -79,7 +81,13 @@ export default function UsersPage() {
     }
   };
 
-  const toggleRole = (role: RoleName) => {
+  const toggleGranted = (role: RoleName) => {
+    setRoleGranted((prev) =>
+      prev.includes(role) ? (prev.length > 1 ? prev.filter((r) => r !== role) : prev) : [...prev, role]
+    );
+  };
+
+  const toggleRole = (role: string) => {
     setSelectedRoles((prev) =>
       prev.includes(role) ? (prev.length > 1 ? prev.filter((r) => r !== role) : prev) : [...prev, role]
     );
@@ -95,12 +103,14 @@ export default function UsersPage() {
         code: roleCode.trim(),
         label: roleLabel.trim(),
         description: roleDesc.trim() || null,
+        grantedRoles: roleGranted,
       });
       setRolesList((prev) => (prev.some((r) => r.code === res.data.code) ? prev : [...prev, res.data]));
       setSuccess(`Rôle ${res.data.code} (${res.data.label}) créé avec succès.`);
       setRoleCode('');
       setRoleLabel('');
       setRoleDesc('');
+      setRoleGranted(['ROLE_EMPLOYEE']);
     } catch (err: any) {
       setError(err.response?.data?.message || err.response?.data?.error || 'Impossible de créer le rôle.');
     } finally {
@@ -192,6 +202,29 @@ export default function UsersPage() {
           </div>
         </div>
 
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-2">
+            Permissions héritées * <span className="font-normal text-slate-500">(le rôle donne les mêmes accès que les rôles système cochés)</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {rolesList.filter((r) => r.systemRole).map((role) => {
+              const code = role.code as RoleName;
+              const active = roleGranted.includes(code);
+              return (
+                <label
+                  key={role.code}
+                  className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer flex items-center gap-2 ${
+                    active ? 'border-indigo-600 bg-indigo-50/60 text-indigo-900' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <input type="checkbox" checked={active} onChange={() => toggleGranted(code)} className="accent-indigo-600" />
+                  {role.label}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="flex justify-end">
           <button
             type="submit"
@@ -256,12 +289,11 @@ export default function UsersPage() {
             <label className="block text-xs font-medium text-slate-600 mb-2">Rôles attribués *</label>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {rolesList.filter((r) => r.systemRole).map((role) => {
-                const roleCodeTyped = role.code as RoleName;
-                const active = selectedRoles.includes(roleCodeTyped);
+                const active = selectedRoles.includes(role.code);
                 return (
                   <label
                     key={role.code}
-                    onClick={() => toggleRole(roleCodeTyped)}
+                    onClick={() => toggleRole(role.code)}
                     className={`p-3 rounded-lg border cursor-pointer transition flex items-start gap-3 ${
                       active ? 'border-indigo-600 bg-indigo-50/60' : 'border-slate-200 hover:bg-slate-50'
                     }`}
@@ -281,16 +313,33 @@ export default function UsersPage() {
             {rolesList.some((r) => !r.systemRole) && (
               <div className="mt-4">
                 <p className="text-xs font-semibold uppercase text-indigo-700 mb-2">Rôles personnalisés enregistrés</p>
-                <div className="flex flex-wrap gap-2">
-                  {rolesList.filter((r) => !r.systemRole).map((r) => (
-                    <span
-                      key={r.code}
-                      title={r.description}
-                      className="px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-xs font-mono text-indigo-800"
-                    >
-                      {r.code} — {r.label}
-                    </span>
-                  ))}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {rolesList.filter((r) => !r.systemRole).map((r) => {
+                    const active = selectedRoles.includes(r.code);
+                    const granted = r.grantedRoles ?? [];
+                    return (
+                      <label
+                        key={r.code}
+                        title={r.description}
+                        onClick={() => toggleRole(r.code)}
+                        className={`p-3 rounded-lg border cursor-pointer transition flex items-start gap-3 ${
+                          active ? 'border-indigo-600 bg-indigo-50/60' : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input type="checkbox" checked={active} onChange={() => {}} className="mt-1 accent-indigo-600" />
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900">
+                            {r.label} <span className="font-mono">({r.code})</span>
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            {granted.length > 0
+                              ? `Hérite de : ${granted.join(', ')}`
+                              : 'Aucune permission héritée : ce rôle ne donne aucun accès supplémentaire'}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}

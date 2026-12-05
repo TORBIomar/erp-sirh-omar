@@ -11,11 +11,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -38,10 +42,8 @@ public class AuthService {
             .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable"));
 
         String token = jwtService.generateToken(user);
-        List<String> roleNames = user.getRoles().stream()
-            .map(r -> r.getName().name())
-            .sorted()
-            .toList();
+        // Rôles effectifs (y compris ceux hérités des rôles personnalisés) pour le filtrage côté UI
+        List<String> roleNames = List.copyOf(user.effectiveRoleNames());
 
         return new AuthResponse(token, "Bearer", user.getId(), user.getEmail(), roleNames);
     }
@@ -52,16 +54,28 @@ public class AuthService {
             throw new IllegalArgumentException("Un compte existe déjà avec l'email : " + request.email());
         }
 
-        Set<Role> assignedRoles = request.roles().stream()
-            .map(roleName -> roleRepository.findByName(roleName)
-                .orElseThrow(() -> new ResourceNotFoundException("Rôle introuvable : " + roleName)))
-            .collect(Collectors.toSet());
+        Set<Role> systemRoles = new HashSet<>();
+        Set<CustomRole> customRoles = new HashSet<>();
+        for (String code : request.roles()) {
+            String normalized = code == null ? "" : code.trim().toUpperCase();
+            Optional<RoleName> systemName = Arrays.stream(RoleName.values())
+                .filter(rn -> rn.name().equals(normalized))
+                .findFirst();
+            if (systemName.isPresent()) {
+                systemRoles.add(roleRepository.findByName(systemName.get())
+                    .orElseThrow(() -> new ResourceNotFoundException("Rôle introuvable : " + normalized)));
+            } else {
+                customRoles.add(customRoleRepository.findByCode(normalized)
+                    .orElseThrow(() -> new ResourceNotFoundException("Rôle introuvable : " + code)));
+            }
+        }
 
         User user = User.builder()
             .email(request.email())
             .passwordHash(passwordEncoder.encode(request.password()))
             .enabled(true)
-            .roles(assignedRoles)
+            .roles(systemRoles)
+            .customRoles(customRoles)
             .build();
 
         User saved = userRepository.save(user);
@@ -87,7 +101,10 @@ public class AuthService {
                     user.getId(),
                     user.getEmail(),
                     Boolean.TRUE.equals(user.getEnabled()),
-                    user.getRoles().stream().map(r -> r.getName().name()).sorted().toList(),
+                    Stream.concat(
+                            user.getRoles().stream().map(r -> r.getName().name()),
+                            user.getCustomRoles().stream().map(CustomRole::getCode))
+                        .sorted().toList(),
                     user.getCreatedAt(),
                     emp != null ? emp.getId() : null,
                     emp != null ? emp.getMatricule() : null,
@@ -98,10 +115,8 @@ public class AuthService {
     }
 
     private UserSummaryResponse toSummary(User user) {
-        List<String> roleNames = user.getRoles().stream()
-            .map(r -> r.getName().name())
-            .sorted()
-            .toList();
+        // Rôles effectifs, comme au login, pour que le filtrage des menus tienne compte de l'héritage
+        List<String> roleNames = List.copyOf(user.effectiveRoleNames());
         return new UserSummaryResponse(user.getId(), user.getEmail(), user.isEnabled(), roleNames);
     }
 
@@ -116,16 +131,11 @@ public class AuthService {
                 case ROLE_MANAGER -> "Validation N+1 des congés et évaluations équipe";
                 case ROLE_EMPLOYEE -> "Accès espace personnel, pointage, congés et bulletins";
             };
-            result.add(new RoleResponse(rn.name(), rn.name().replace("ROLE_", "").replace("_", " "), desc, true));
+            result.add(new RoleResponse(rn.name(), rn.name().replace("ROLE_", "").replace("_", " "), desc, true, List.of(rn.name())));
         }
         customRoleRepository.findAll().stream()
             .sorted(java.util.Comparator.comparing(CustomRole::getCode))
-            .forEach(cr -> result.add(new RoleResponse(
-                cr.getCode(),
-                cr.getLabel(),
-                cr.getDescription() != null ? cr.getDescription() : "Rôle personnalisé créé par l'administrateur",
-                false
-            )));
+            .forEach(cr -> result.add(toRoleResponse(cr)));
         return result;
     }
 
@@ -149,13 +159,19 @@ public class AuthService {
             .code(finalCode)
             .label(request.label().trim())
             .description(request.description() != null && !request.description().isBlank() ? request.description().trim() : null)
+            .grantedRoles(new HashSet<>(request.grantedRoles()))
             .build());
 
+        return toRoleResponse(saved);
+    }
+
+    private RoleResponse toRoleResponse(CustomRole role) {
         return new RoleResponse(
-            saved.getCode(),
-            saved.getLabel(),
-            saved.getDescription() != null ? saved.getDescription() : "Rôle personnalisé créé par l'administrateur",
-            false
+            role.getCode(),
+            role.getLabel(),
+            role.getDescription() != null ? role.getDescription() : "Rôle personnalisé créé par l'administrateur",
+            false,
+            role.getGrantedRoles().stream().map(Enum::name).sorted().toList()
         );
     }
 }
