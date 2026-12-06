@@ -49,7 +49,6 @@ public class PayrollService {
 
         BigDecimal gross = base.add(bonuses).add(overtime);
 
-        // Cotisations et IR selon le barème marocain en vigueur (voir MoroccanPayrollRules)
         BigDecimal cnss = MoroccanPayrollRules.cnss(gross);
         BigDecimal amo = MoroccanPayrollRules.amo(gross);
         BigDecimal ir = MoroccanPayrollRules.monthlyIr(MoroccanPayrollRules.taxableIncome(gross));
@@ -78,11 +77,20 @@ public class PayrollService {
     }
 
     @Transactional
-    public PayslipResponse updateStatus(Long id, PayslipStatus status) {
+    public PayslipResponse updateStatus(Long id, PayslipStatus targetStatus) {
         Payslip payslip = payslipRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Bulletin introuvable : ID " + id));
-        payslip.setStatus(status);
-        if (status == PayslipStatus.PAID && payslip.getPaymentDate() == null) {
+
+        PayslipStatus current = payslip.getStatus();
+        if (current == PayslipStatus.PAID) {
+            throw new IllegalArgumentException("Un bulletin déjà payé est verrouillé et ne peut plus être modifié.");
+        }
+        if (targetStatus == PayslipStatus.PAID && current != PayslipStatus.VALIDATED) {
+            throw new IllegalArgumentException("Le bulletin doit d'abord être validé (VALIDATED) avant d'être marqué payé (PAID).");
+        }
+
+        payslip.setStatus(targetStatus);
+        if (targetStatus == PayslipStatus.PAID && payslip.getPaymentDate() == null) {
             payslip.setPaymentDate(LocalDate.now());
         }
         return toResponse(payslipRepository.save(payslip));
