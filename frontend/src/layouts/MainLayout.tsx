@@ -13,6 +13,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { canAccess } from '../config/access';
 
 const navItems = [
   { to: '/', label: 'Tableau de bord', icon: LayoutDashboard },
@@ -30,6 +31,7 @@ const navItems = [
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
+  const visibleItems = navItems.filter((item) => canAccess(item.to, user?.roles));
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-800">
@@ -40,7 +42,7 @@ export default function MainLayout() {
         </div>
 
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {navItems.map(({ to, label, icon: Icon }) => (
+          {visibleItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}

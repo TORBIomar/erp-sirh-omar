@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,11 +66,11 @@ public class EvaluationController {
     @GetMapping("/me")
     @Transactional(readOnly = true)
     public List<EvaluationResponse> getMyEvaluations(Authentication auth) {
-        Employee emp = employeeRepository.findByUserEmail(auth.getName())
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable"));
-        return evaluationRepository.findByEmployeeIdOrderByReviewDateDesc(emp.getId()).stream()
-            .map(this::toResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(auth.getName())
+            .map(emp -> evaluationRepository.findByEmployeeIdOrderByReviewDateDesc(emp.getId()).stream()
+                .map(this::toResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @PostMapping
@@ -104,9 +105,23 @@ public class EvaluationController {
 
     @PatchMapping("/{id}/acknowledge")
     @Transactional
-    public ResponseEntity<EvaluationResponse> acknowledgeEvaluation(@PathVariable Long id) {
+    public ResponseEntity<EvaluationResponse> acknowledgeEvaluation(
+        @PathVariable Long id,
+        Authentication auth
+    ) {
         Evaluation ev = evaluationRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Évaluation introuvable : ID " + id));
+
+        boolean isAdminOrHr = auth.getAuthorities().stream()
+            .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_HR_DIRECTOR"));
+        String ownerEmail = (ev.getEmployee() != null && ev.getEmployee().getUser() != null)
+            ? ev.getEmployee().getUser().getEmail()
+            : null;
+
+        if (!isAdminOrHr && (ownerEmail == null || !ownerEmail.equalsIgnoreCase(auth.getName()))) {
+            throw new AccessDeniedException("Vous ne pouvez accuser réception que de vos propres évaluations.");
+        }
+
         ev.setStatus(EvaluationStatus.ACKNOWLEDGED);
         return ResponseEntity.ok(toResponse(evaluationRepository.save(ev)));
     }

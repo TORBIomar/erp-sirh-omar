@@ -10,6 +10,8 @@ import java.time.LocalDateTime;
 public class LeaveDtos {
 
     public record CreateLeaveRequest(
+        Long employeeId,
+
         @NotNull(message = "Le type de congé est obligatoire")
         Long leaveTypeId,
 
@@ -24,7 +26,17 @@ public class LeaveDtos {
         BigDecimal totalDays,
 
         String reason
-    ) {}
+    ) {
+        public CreateLeaveRequest(
+            Long leaveTypeId,
+            LocalDate startDate,
+            LocalDate endDate,
+            BigDecimal totalDays,
+            String reason
+        ) {
+            this(null, leaveTypeId, startDate, endDate, totalDays, reason);
+        }
+    }
 
     public record DecisionRequest(
         @NotNull(message = "La décision (approved) est obligatoire")

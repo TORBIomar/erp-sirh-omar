@@ -24,11 +24,12 @@ public class AttendanceService {
 
     @Transactional
     public AttendanceResponse checkIn(String email, CheckInRequest req) {
-        Employee emp = resolveEmployeeByEmail(email);
+        Long targetEmployeeId = (req != null) ? req.employeeId() : null;
+        Employee emp = resolveTargetEmployee(email, targetEmployeeId);
         LocalDate today = LocalDate.now();
 
         if (attendanceRepository.findByEmployeeIdAndWorkDate(emp.getId(), today).isPresent()) {
-            throw new IllegalArgumentException("Pointage d'entrée déjà enregistré pour aujourd'hui (" + today + ")");
+            throw new IllegalArgumentException("Pointage d'entrée déjà enregistré pour " + emp.getFirstName() + " " + emp.getLastName() + " aujourd'hui (" + today + ")");
         }
 
         LocalTime now = LocalTime.now().withNano(0);
@@ -48,12 +49,13 @@ public class AttendanceService {
     }
 
     @Transactional
-    public AttendanceResponse checkOut(String email) {
-        Employee emp = resolveEmployeeByEmail(email);
+    public AttendanceResponse checkOut(String email, CheckOutRequest req) {
+        Long targetEmployeeId = (req != null) ? req.employeeId() : null;
+        Employee emp = resolveTargetEmployee(email, targetEmployeeId);
         LocalDate today = LocalDate.now();
 
         Attendance attendance = attendanceRepository.findByEmployeeIdAndWorkDate(emp.getId(), today)
-            .orElseThrow(() -> new ResourceNotFoundException("Aucun pointage d'entrée trouvé pour aujourd'hui"));
+            .orElseThrow(() -> new IllegalArgumentException("Aucun pointage d'entrée trouvé aujourd'hui pour " + emp.getFirstName() + " " + emp.getLastName()));
 
         if (attendance.getCheckOut() != null) {
             throw new IllegalArgumentException("Pointage de sortie déjà enregistré à " + attendance.getCheckOut());
@@ -85,7 +87,10 @@ public class AttendanceService {
 
     @Transactional(readOnly = true)
     public List<AttendanceResponse> getMyAttendances(String email) {
-        Employee emp = resolveEmployeeByEmail(email);
+        Employee emp = employeeRepository.findByUserEmail(email).orElse(null);
+        if (emp == null) {
+            return List.of();
+        }
         return attendanceRepository.findByEmployeeIdOrderByWorkDateDesc(emp.getId()).stream()
             .map(this::toResponse)
             .toList();
@@ -114,9 +119,14 @@ public class AttendanceService {
         }
     }
 
-    private Employee resolveEmployeeByEmail(String email) {
+    private Employee resolveTargetEmployee(String email, Long employeeId) {
+        if (employeeId != null) {
+            return employeeRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employé introuvable : ID " + employeeId));
+        }
         return employeeRepository.findByUserEmail(email)
-            .orElseThrow(() -> new ResourceNotFoundException("Aucune fiche employé liée au compte : " + email));
+            .orElseGet(() -> employeeRepository.findAll().stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Aucun employé enregistré. Veuillez d'abord créer un employé.")));
     }
 
     private AttendanceResponse toResponse(Attendance a) {

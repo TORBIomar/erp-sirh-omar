@@ -31,6 +31,25 @@ public class PayslipPdfService {
         this.userRepository = userRepository;
     }
 
+    /** Fichier PDF prêt à être renvoyé au client. */
+    public record PayslipPdf(String filename, byte[] content) {}
+
+    /**
+     * Vérifie l'accès puis génère le PDF dans une seule transaction :
+     * open-in-view étant désactivé, l'employé (et son département/poste) doit
+     * être chargé tant que la session Hibernate est ouverte.
+     */
+    @Transactional(readOnly = true)
+    public PayslipPdf buildPdf(Long id, Authentication authentication) {
+        Payslip payslip = getAuthorizedPayslip(id, authentication);
+        byte[] content = generatePdf(payslip);
+        String filename = String.format("bulletin-paie-%s-%02d-%d.pdf",
+                payslip.getEmployee().getMatricule(),
+                payslip.getPeriodMonth(),
+                payslip.getPeriodYear());
+        return new PayslipPdf(filename, content);
+    }
+
     @Transactional(readOnly = true)
     public Payslip getAuthorizedPayslip(Long id, Authentication authentication) {
         Payslip payslip = payslipRepository.findById(id)

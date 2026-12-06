@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Calculator } from 'lucide-react';
+import { Calculator, FileDown } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import type { Employee, Payslip, PayslipStatus } from '../types/sirh';
@@ -61,6 +61,28 @@ export default function PayrollPage() {
       await loadData();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Erreur lors du calcul du bulletin.');
+    }
+  };
+
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  const handleDownloadPdf = async (p: Payslip) => {
+    setError('');
+    setDownloadingId(p.id);
+    try {
+      const res = await api.get<Blob>(`/payslips/${p.id}/pdf`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `bulletin-paie-${p.employeeMatricule}-${String(p.periodMonth).padStart(2, '0')}-${p.periodYear}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Impossible de télécharger le bulletin PDF.');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -168,6 +190,7 @@ export default function PayrollPage() {
               <th className="px-6 py-3 font-medium text-right">IR</th>
               <th className="px-6 py-3 font-medium text-right">Net à Payer</th>
               <th className="px-6 py-3 font-medium">Statut</th>
+              <th className="px-6 py-3 font-medium text-right">PDF</th>
               {canManage && <th className="px-6 py-3 font-medium text-right">Workflow</th>}
             </tr>
           </thead>
@@ -198,6 +221,17 @@ export default function PayrollPage() {
                     {p.status}
                   </span>
                 </td>
+                <td className="px-6 py-3.5 text-right">
+                  <button
+                    onClick={() => handleDownloadPdf(p)}
+                    disabled={downloadingId === p.id}
+                    title="Télécharger le bulletin PDF"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    <FileDown className="w-4 h-4" />
+                    {downloadingId === p.id ? '...' : 'PDF'}
+                  </button>
+                </td>
                 {canManage && (
                   <td className="px-6 py-3.5 text-right space-x-2">
                     {p.status === 'DRAFT' && (
@@ -222,6 +256,9 @@ export default function PayrollPage() {
             ))}
           </tbody>
         </table>
+        {payslips.length === 0 && (
+          <p className="px-6 py-6 text-center text-sm text-slate-400">Aucun bulletin de paie pour le moment.</p>
+        )}
       </div>
     </div>
   );

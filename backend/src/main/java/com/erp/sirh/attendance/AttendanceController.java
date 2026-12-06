@@ -29,8 +29,11 @@ public class AttendanceController {
     }
 
     @PostMapping("/check-out")
-    public ResponseEntity<AttendanceResponse> checkOut(Authentication auth) {
-        return ResponseEntity.ok(attendanceService.checkOut(auth.getName()));
+    public ResponseEntity<AttendanceResponse> checkOut(
+        Authentication auth,
+        @RequestBody(required = false) CheckOutRequest request
+    ) {
+        return ResponseEntity.ok(attendanceService.checkOut(auth.getName(), request));
     }
 
     @GetMapping("/me")

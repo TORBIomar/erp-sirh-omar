@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CalendarPlus, Check, X } from 'lucide-react';
+import { CalendarPlus, Check, X, CheckCircle2 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import type { LeaveBalance, LeaveRequestItem, LeaveStatus, LeaveType } from '../types/sirh';
+import type { Employee, LeaveBalance, LeaveRequestItem, LeaveStatus, LeaveType } from '../types/sirh';
 
 const leaveBadge: Record<LeaveStatus, string> = {
   PENDING: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -12,15 +12,26 @@ const leaveBadge: Record<LeaveStatus, string> = {
   CANCELLED: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
+function computeInclusiveDays(start: string, end: string): string {
+  if (!start || !end) return '1';
+  const s = new Date(start);
+  const e = new Date(end);
+  const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+  return diff >= 1 ? String(diff) : '1';
+}
+
 export default function LeavesPage() {
-  const { hasAnyRole } = useAuth();
+  const { user, hasAnyRole } = useAuth();
   const isManager = hasAnyRole('ROLE_MANAGER', 'ROLE_HR_DIRECTOR', 'ROLE_ADMIN');
   const isHr = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR', 'ROLE_HR_MANAGER');
 
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [types, setTypes] = useState<LeaveType[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const [leaveTypeId, setLeaveTypeId] = useState('');
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
@@ -41,8 +52,16 @@ export default function LeavesPage() {
       }
 
       if (isManager || isHr) {
-        const reqRes = await api.get<LeaveRequestItem[]>('/leaves');
+        const [reqRes, empRes] = await Promise.all([
+          api.get<LeaveRequestItem[]>('/leaves'),
+          api.get<Employee[]>('/employees').catch(() => ({ data: [] as Employee[] })),
+        ]);
         setRequests(reqRes.data);
+        setEmployees(empRes.data);
+        if (empRes.data.length > 0 && !selectedEmployeeId) {
+          const ownEmp = empRes.data.find((e) => e.workEmail === user?.email);
+          setSelectedEmployeeId(String(ownEmp ? ownEmp.id : empRes.data[0].id));
+        }
       } else {
         const reqRes = await api.get<LeaveRequestItem[]>('/leaves/my-requests');
         setRequests(reqRes.data);
@@ -56,11 +75,25 @@ export default function LeavesPage() {
     loadData();
   }, []);
 
+  const handleStartDateChange = (val: string) => {
+    setStartDate(val);
+    const nextEnd = endDate < val ? val : endDate;
+    if (endDate < val) setEndDate(val);
+    setTotalDays(computeInclusiveDays(val, nextEnd));
+  };
+
+  const handleEndDateChange = (val: string) => {
+    setEndDate(val);
+    setTotalDays(computeInclusiveDays(startDate, val));
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     try {
       await api.post('/leaves', {
+        employeeId: (isManager || isHr) && selectedEmployeeId ? Number(selectedEmployeeId) : null,
         leaveTypeId: Number(leaveTypeId),
         startDate,
         endDate,
@@ -68,18 +101,26 @@ export default function LeavesPage() {
         reason,
       });
       setReason('');
+      setSuccess('Demande de congé enregistrée avec succès.');
       await loadData();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Erreur lors de la demande de congé.');
+      setError(
+        err.response?.data?.message ||
+          err.response?.data?.error ||
+          'Erreur lors de la demande de congé.'
+      );
     }
   };
 
   const handleDecision = async (id: number, endpoint: 'manager-review' | 'hr-approve', approved: boolean) => {
+    setError('');
+    setSuccess('');
     try {
       await api.patch(`/leaves/${id}/${endpoint}`, {
         approved,
         comment: approved ? 'Validé' : 'Refusé',
       });
+      setSuccess(approved ? 'Demande validée.' : 'Demande refusée.');
       await loadData();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Action impossible sur cette demande.');
@@ -94,19 +135,27 @@ export default function LeavesPage() {
       </div>
 
       {error && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">{error}</div>}
+      {success && (
+        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>{success}</span>
+        </div>
+      )}
 
-      {/* Soldes personnels */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {balances.map((b) => (
-          <div key={b.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-            <p className="text-xs font-semibold text-indigo-600 uppercase">{b.leaveTypeName}</p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">{b.remainingDays} j</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Utilisés : {b.usedDays} j / Alloués : {b.allocatedDays} j
-            </p>
-          </div>
-        ))}
-      </div>
+      {/* Soldes annuels */}
+      {balances.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {balances.map((b) => (
+            <div key={b.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <p className="text-xs font-semibold text-indigo-600 uppercase">{b.leaveTypeName}</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{b.remainingDays} j</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Utilisés : {b.usedDays} j / Alloués : {b.allocatedDays} j
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Formulaire de demande */}
       <form onSubmit={handleSubmit} className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
@@ -114,7 +163,25 @@ export default function LeavesPage() {
           <CalendarPlus className="w-5 h-5 text-indigo-600" />
           <h3>Nouvelle demande de congé</h3>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        <div className={`grid grid-cols-1 ${(isManager || isHr) ? 'md:grid-cols-6' : 'md:grid-cols-5'} gap-4`}>
+          {(isManager || isHr) && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Employé *</label>
+              <select
+                required
+                value={selectedEmployeeId}
+                onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+              >
+                {employees.length === 0 && <option value="">Aucun employé créé</option>}
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.matricule} — {emp.firstName} {emp.lastName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Type de congé *</label>
             <select
@@ -135,7 +202,7 @@ export default function LeavesPage() {
               type="date"
               required
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => handleStartDateChange(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
             />
           </div>
@@ -145,7 +212,7 @@ export default function LeavesPage() {
               type="date"
               required
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => handleEndDateChange(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
             />
           </div>
@@ -238,6 +305,13 @@ export default function LeavesPage() {
                 )}
               </tr>
             ))}
+            {requests.length === 0 && (
+              <tr>
+                <td colSpan={(isManager || isHr) ? 6 : 5} className="px-6 py-6 text-center text-slate-400">
+                  Aucune demande de congé enregistrée.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

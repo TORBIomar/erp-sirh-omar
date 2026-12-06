@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { UserPlus, Search, X } from 'lucide-react';
+import { UserPlus, Search, X, Pencil, Trash2 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import type { Department, Employee, Position } from '../types/sirh';
@@ -14,6 +14,7 @@ const statusBadge: Record<Employee['status'], string> = {
 export default function EmployeesPage() {
   const { hasAnyRole } = useAuth();
   const canManage = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR', 'ROLE_HR_MANAGER');
+  const canDelete = hasAnyRole('ROLE_ADMIN', 'ROLE_HR_DIRECTOR');
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -22,7 +23,7 @@ export default function EmployeesPage() {
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
 
-  const [form, setForm] = useState({
+  const emptyForm = () => ({
     matricule: '',
     firstName: '',
     lastName: '',
@@ -35,7 +36,12 @@ export default function EmployeesPage() {
     positionId: '',
     cnssNumber: '',
     bankRib: '',
+    status: 'ACTIVE' as Employee['status'],
   });
+
+  const [form, setForm] = useState(emptyForm);
+  // Employé en cours de modification (null = création)
+  const [editing, setEditing] = useState<Employee | null>(null);
 
   const loadData = async () => {
     try {
@@ -60,36 +66,97 @@ export default function EmployeesPage() {
     loadData();
   }, []);
 
+  const closeForm = () => {
+    setShowForm(false);
+    setEditing(null);
+    setForm(emptyForm());
+  };
+
+  const openCreate = () => {
+    if (showForm && !editing) {
+      closeForm();
+      return;
+    }
+    setEditing(null);
+    setForm(emptyForm());
+    setShowForm(true);
+  };
+
+  const openEdit = (emp: Employee) => {
+    setEditing(emp);
+    setForm({
+      matricule: emp.matricule,
+      firstName: emp.firstName,
+      lastName: emp.lastName,
+      cin: emp.cin ?? '',
+      gender: emp.gender ?? 'M',
+      phone: emp.phone ?? '',
+      personalEmail: emp.personalEmail ?? '',
+      hireDate: emp.hireDate,
+      departmentId: emp.departmentId ? String(emp.departmentId) : '',
+      positionId: emp.positionId ? String(emp.positionId) : '',
+      cnssNumber: emp.cnssNumber ?? '',
+      bankRib: emp.bankRib ?? '',
+      status: emp.status,
+    });
+    setShowForm(true);
+    setError('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    const payload = {
+      ...form,
+      cin: form.cin || null,
+      phone: form.phone || null,
+      personalEmail: form.personalEmail || null,
+      cnssNumber: form.cnssNumber || null,
+      bankRib: form.bankRib || null,
+      departmentId: form.departmentId ? Number(form.departmentId) : null,
+      positionId: form.positionId ? Number(form.positionId) : null,
+    };
     try {
-      await api.post('/employees', {
-        ...form,
-        departmentId: form.departmentId ? Number(form.departmentId) : null,
-        positionId: form.positionId ? Number(form.positionId) : null,
-        status: 'ACTIVE',
-      });
-      setShowForm(false);
-      setForm({
-        matricule: '',
-        firstName: '',
-        lastName: '',
-        cin: '',
-        gender: 'M',
-        phone: '',
-        personalEmail: '',
-        hireDate: new Date().toISOString().slice(0, 10),
-        departmentId: '',
-        positionId: '',
-        cnssNumber: '',
-        bankRib: '',
-      });
+      if (editing) {
+        // Le PUT remplace tous les champs : on conserve ceux absents du formulaire
+        await api.put(`/employees/${editing.id}`, {
+          ...payload,
+          dateOfBirth: editing.dateOfBirth ?? null,
+          address: editing.address ?? null,
+          managerId: editing.managerId ?? null,
+        });
+      } else {
+        await api.post('/employees', payload);
+      }
+      closeForm();
       await loadData();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Erreur lors de la création de la fiche employé.');
+      setError(
+        err.response?.data?.message ||
+          (editing ? 'Erreur lors de la mise à jour de la fiche.' : 'Erreur lors de la création de la fiche employé.')
+      );
     }
   };
+
+  const handleDelete = async (emp: Employee) => {
+    if (!confirm(`Supprimer définitivement la fiche de ${emp.firstName} ${emp.lastName} ?`)) return;
+    setError('');
+    try {
+      await api.delete(`/employees/${emp.id}`);
+      if (editing?.id === emp.id) closeForm();
+      await loadData();
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message ||
+          'Suppression impossible : cet employé est probablement lié à des contrats, bulletins ou congés. Passez plutôt son statut à TERMINATED.'
+      );
+    }
+  };
+
+  const filteredPositions = form.departmentId
+    ? positions.filter((p) => p.departmentId === Number(form.departmentId))
+    : positions;
 
   const filtered = employees.filter(
     (e) =>
@@ -108,11 +175,11 @@ export default function EmployeesPage() {
 
         {canManage && (
           <button
-            onClick={() => setShowForm(!showForm)}
+            onClick={openCreate}
             className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg cursor-pointer"
           >
-            {showForm ? <X className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-            <span>{showForm ? 'Fermer' : 'Nouvel employé'}</span>
+            {showForm && !editing ? <X className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+            <span>{showForm && !editing ? 'Fermer' : 'Nouvel employé'}</span>
           </button>
         )}
       </div>
@@ -123,7 +190,14 @@ export default function EmployeesPage() {
 
       {showForm && canManage && (
         <form onSubmit={handleSubmit} className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
-          <h3 className="font-semibold text-slate-900">Créer une fiche collaborateur</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-slate-900">
+              {editing ? `Modifier la fiche de ${editing.firstName} ${editing.lastName}` : 'Créer une fiche collaborateur'}
+            </h3>
+            <button type="button" onClick={closeForm} className="text-slate-400 hover:text-slate-600 cursor-pointer" title="Fermer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Matricule *</label>
@@ -185,7 +259,7 @@ export default function EmployeesPage() {
               <label className="block text-xs font-medium text-slate-600 mb-1">Département</label>
               <select
                 value={form.departmentId}
-                onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
+                onChange={(e) => setForm({ ...form, departmentId: e.target.value, positionId: '' })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
               >
                 <option value="">-- Sélectionner --</option>
@@ -204,7 +278,7 @@ export default function EmployeesPage() {
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
               >
                 <option value="">-- Sélectionner --</option>
-                {positions.map((p) => (
+                {filteredPositions.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
                   </option>
@@ -219,13 +293,63 @@ export default function EmployeesPage() {
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Genre</label>
+              <select
+                value={form.gender}
+                onChange={(e) => setForm({ ...form, gender: e.target.value as 'M' | 'F' })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+              >
+                <option value="M">Homme</option>
+                <option value="F">Femme</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Email personnel</label>
+              <input
+                type="email"
+                value={form.personalEmail}
+                onChange={(e) => setForm({ ...form, personalEmail: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">RIB bancaire</label>
+              <input
+                value={form.bankRib}
+                onChange={(e) => setForm({ ...form, bankRib: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            {editing && (
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Statut</label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value as Employee['status'] })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="ON_LEAVE">ON_LEAVE</option>
+                  <option value="SUSPENDED">SUSPENDED</option>
+                  <option value="TERMINATED">TERMINATED</option>
+                </select>
+              </div>
+            )}
           </div>
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={closeForm}
+              className="px-5 py-2 border border-slate-300 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              Annuler
+            </button>
             <button
               type="submit"
               className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg cursor-pointer"
             >
-              Enregistrer l'employé
+              {editing ? 'Enregistrer les modifications' : "Enregistrer l'employé"}
             </button>
           </div>
         </form>
@@ -253,6 +377,7 @@ export default function EmployeesPage() {
                 <th className="px-6 py-3 font-medium">Poste</th>
                 <th className="px-6 py-3 font-medium">Embauche</th>
                 <th className="px-6 py-3 font-medium">Statut</th>
+                {canManage && <th className="px-6 py-3 font-medium text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -273,8 +398,35 @@ export default function EmployeesPage() {
                       {emp.status}
                     </span>
                   </td>
+                  {canManage && (
+                    <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                      <button
+                        onClick={() => openEdit(emp)}
+                        className="text-slate-500 hover:text-indigo-600 p-1 cursor-pointer"
+                        title="Modifier"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      {canDelete && (
+                        <button
+                          onClick={() => handleDelete(emp)}
+                          className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={canManage ? 7 : 6} className="px-6 py-6 text-center text-slate-400">
+                    Aucun employé trouvé.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

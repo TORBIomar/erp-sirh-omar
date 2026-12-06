@@ -11,4 +11,5 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     List<Employee> findByManagerId(Long managerId);
     boolean existsByMatricule(String matricule);
     boolean existsByCin(String cin);
+    List<Employee> findByUserIsNotNull();
 }

@@ -101,14 +101,26 @@ public class TrainingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toEnrollmentResponse(saved));
     }
 
+    @GetMapping("/{trainingId}/enrollments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_DIRECTOR', 'HR_MANAGER', 'MANAGER')")
+    @Transactional(readOnly = true)
+    public List<EnrollmentResponse> getTrainingEnrollments(@PathVariable Long trainingId) {
+        if (!trainingRepository.existsById(trainingId)) {
+            throw new ResourceNotFoundException("Formation introuvable : ID " + trainingId);
+        }
+        return enrollmentRepository.findByTrainingId(trainingId).stream()
+            .map(this::toEnrollmentResponse)
+            .toList();
+    }
+
     @GetMapping("/me")
     @Transactional(readOnly = true)
     public List<EnrollmentResponse> getMyTrainings(Authentication auth) {
-        Employee emp = employeeRepository.findByUserEmail(auth.getName())
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable"));
-        return enrollmentRepository.findByEmployeeId(emp.getId()).stream()
-            .map(this::toEnrollmentResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(auth.getName())
+            .map(emp -> enrollmentRepository.findByEmployeeId(emp.getId()).stream()
+                .map(this::toEnrollmentResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @PatchMapping("/enrollments/{enrollmentId}")

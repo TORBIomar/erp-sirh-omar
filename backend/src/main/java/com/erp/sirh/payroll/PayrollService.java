@@ -49,16 +49,9 @@ public class PayrollService {
 
         BigDecimal gross = base.add(bonuses).add(overtime);
 
-        // Cotisations sociales Maroc : CNSS (4.48% plafonnée à 6000 MAD) & AMO (2.26%)
-        BigDecimal cnssCeiling = new BigDecimal("6000.00");
-        BigDecimal cnssBase = gross.min(cnssCeiling);
-        BigDecimal cnss = cnssBase.multiply(new BigDecimal("0.0448")).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal amo = gross.multiply(new BigDecimal("0.0226")).setScale(2, RoundingMode.HALF_UP);
-
-        // Calcul IR mensuel simplifié après abattement frais pro (20% plafonné à 2500 MAD)
-        BigDecimal profExpenses = gross.multiply(new BigDecimal("0.20")).min(new BigDecimal("2500.00"));
-        BigDecimal taxableIncome = gross.subtract(cnss).subtract(amo).subtract(profExpenses).max(BigDecimal.ZERO);
-        BigDecimal ir = computeMonthlyIr(taxableIncome);
+        BigDecimal cnss = MoroccanPayrollRules.cnss(gross);
+        BigDecimal amo = MoroccanPayrollRules.amo(gross);
+        BigDecimal ir = MoroccanPayrollRules.monthlyIr(MoroccanPayrollRules.taxableIncome(gross));
 
         BigDecimal net = gross.subtract(cnss).subtract(amo).subtract(ir).subtract(otherDed)
             .max(BigDecimal.ZERO)
@@ -84,11 +77,20 @@ public class PayrollService {
     }
 
     @Transactional
-    public PayslipResponse updateStatus(Long id, PayslipStatus status) {
+    public PayslipResponse updateStatus(Long id, PayslipStatus targetStatus) {
         Payslip payslip = payslipRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Bulletin introuvable : ID " + id));
-        payslip.setStatus(status);
-        if (status == PayslipStatus.PAID && payslip.getPaymentDate() == null) {
+
+        PayslipStatus current = payslip.getStatus();
+        if (current == PayslipStatus.PAID) {
+            throw new IllegalArgumentException("Un bulletin déjà payé est verrouillé et ne peut plus être modifié.");
+        }
+        if (targetStatus == PayslipStatus.PAID && current != PayslipStatus.VALIDATED) {
+            throw new IllegalArgumentException("Le bulletin doit d'abord être validé (VALIDATED) avant d'être marqué payé (PAID).");
+        }
+
+        payslip.setStatus(targetStatus);
+        if (targetStatus == PayslipStatus.PAID && payslip.getPaymentDate() == null) {
             payslip.setPaymentDate(LocalDate.now());
         }
         return toResponse(payslipRepository.save(payslip));
@@ -96,11 +98,11 @@ public class PayrollService {
 
     @Transactional(readOnly = true)
     public List<PayslipResponse> getMyPayslips(String email) {
-        Employee emp = employeeRepository.findByUserEmail(email)
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable pour : " + email));
-        return payslipRepository.findByEmployeeIdOrderByPeriodYearDescPeriodMonthDesc(emp.getId()).stream()
-            .map(this::toResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(email)
+            .map(emp -> payslipRepository.findByEmployeeIdOrderByPeriodYearDescPeriodMonthDesc(emp.getId()).stream()
+                .map(this::toResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @Transactional(readOnly = true)
@@ -109,18 +111,6 @@ public class PayrollService {
             ? payslipRepository.findByPeriodYearAndPeriodMonthOrderByEmployeeIdAsc(year, month)
             : payslipRepository.findAll();
         return list.stream().map(this::toResponse).toList();
-    }
-
-    private BigDecimal computeMonthlyIr(BigDecimal taxable) {
-        double t = taxable.doubleValue();
-        double ir;
-        if (t <= 2500.0) ir = 0.0;
-        else if (t <= 4166.67) ir = t * 0.10 - 250.0;
-        else if (t <= 5000.0) ir = t * 0.20 - 666.67;
-        else if (t <= 6666.67) ir = t * 0.30 - 1166.67;
-        else if (t <= 15000.0) ir = t * 0.34 - 1433.33;
-        else ir = t * 0.38 - 2033.33;
-        return BigDecimal.valueOf(Math.max(0.0, ir)).setScale(2, RoundingMode.HALF_UP);
     }
 
     private PayslipResponse toResponse(Payslip p) {
