@@ -125,6 +125,19 @@ class PayrollServiceTest {
         }
 
         @Test
+        @DisplayName("3 personnes à charge : IR réduit de 125 MAD/mois")
+        void dependentsReduceIr() {
+            employee.setDependents(3);
+            givenActiveContract("10000.00");
+
+            PayslipResponse r = generate("1000.00", "500.00", "200.00");
+
+            // 928.89 (même cas sans charges de famille) - 3 x 500 / 12
+            assertThat(r.irTaxDeduction()).isEqualByComparingTo("803.89");
+            assertThat(r.netSalary()).isEqualByComparingTo("9967.41");
+        }
+
+        @Test
         @DisplayName("Petit salaire (3 000 MAD) : exonéré d'IR")
         void lowSalaryIsIrExempt() {
             givenActiveContract("3000.00");

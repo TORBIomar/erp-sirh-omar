@@ -36,6 +36,7 @@ export default function EmployeesPage() {
     positionId: '',
     cnssNumber: '',
     bankRib: '',
+    dependents: '0',
     status: 'ACTIVE' as Employee['status'],
   });
 
@@ -97,6 +98,7 @@ export default function EmployeesPage() {
       positionId: emp.positionId ? String(emp.positionId) : '',
       cnssNumber: emp.cnssNumber ?? '',
       bankRib: emp.bankRib ?? '',
+      dependents: String(emp.dependents ?? 0),
       status: emp.status,
     });
     setShowForm(true);
@@ -114,6 +116,7 @@ export default function EmployeesPage() {
       personalEmail: form.personalEmail || null,
       cnssNumber: form.cnssNumber || null,
       bankRib: form.bankRib || null,
+      dependents: form.dependents === '' ? 0 : Number(form.dependents),
       departmentId: form.departmentId ? Number(form.departmentId) : null,
       positionId: form.positionId ? Number(form.positionId) : null,
     };
@@ -292,6 +295,23 @@ export default function EmployeesPage() {
                 onChange={(e) => setForm({ ...form, cnssNumber: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
+            </div>
+            <div>
+              <label htmlFor="emp-dependents" className="block text-xs font-medium text-slate-600 mb-1">
+                Personnes à charge
+              </label>
+              <input
+                id="emp-dependents"
+                type="number"
+                min={0}
+                max={20}
+                value={form.dependents}
+                onChange={(e) => setForm({ ...form, dependents: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Conjoint et enfants. Réduit l'IR de 500 MAD/an par personne (6 au plus).
+              </p>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Genre</label>
