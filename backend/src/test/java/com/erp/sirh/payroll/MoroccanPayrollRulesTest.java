@@ -50,4 +50,26 @@ class MoroccanPayrollRulesTest {
     void taxableIncomeNeverNegative() {
         assertThat(MoroccanPayrollRules.taxableIncome(BigDecimal.ZERO)).isEqualByComparingTo("0");
     }
+
+    @ParameterizedTest(name = "{0} personne(s) à charge -> {1} MAD/mois")
+    @CsvSource({
+        "0, 0.00",
+        "1, 41.67",
+        "3, 125.00",
+        "6, 250.00",
+        "9, 250.00",
+        "-1, 0.00"
+    })
+    @DisplayName("Charges de famille : 500 MAD/an par personne, 6 personnes au plus")
+    void monthlyFamilyDeduction(int dependents, String expected) {
+        assertThat(MoroccanPayrollRules.monthlyFamilyDeduction(dependents)).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    @DisplayName("La réduction pour charges de famille ne rend pas l'IR négatif")
+    void familyDeductionNeverMakesIrNegative() {
+        // imposable 3 495.60 -> IR 16.23 ; 6 personnes à charge -> 250 de réduction -> 0
+        assertThat(MoroccanPayrollRules.monthlyIr(new BigDecimal("3495.60"), 6)).isEqualByComparingTo("0.00");
+        assertThat(MoroccanPayrollRules.monthlyIr(new BigDecimal("8096.30"), 3)).isEqualByComparingTo("803.89");
+    }
 }

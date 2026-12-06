@@ -111,6 +111,7 @@ public class EmployeeService {
             .manager(resolveManager(request.managerId()))
             .cnssNumber(request.cnssNumber())
             .bankRib(request.bankRib())
+            .dependents(request.dependents() != null ? request.dependents() : 0)
             .build();
 
         return toResponse(employeeRepository.save(employee));
@@ -139,6 +140,9 @@ public class EmployeeService {
         emp.setManager(resolveManager(request.managerId()));
         emp.setCnssNumber(request.cnssNumber());
         emp.setBankRib(request.bankRib());
+        if (request.dependents() != null) {
+            emp.setDependents(request.dependents());
+        }
 
         return toResponse(employeeRepository.save(emp));
     }
@@ -193,6 +197,7 @@ public class EmployeeService {
             e.getManager() != null ? e.getManager().getFirstName() + " " + e.getManager().getLastName() : null,
             e.getCnssNumber(),
             e.getBankRib(),
+            e.getDependents() != null ? e.getDependents() : 0,
             e.getCreatedAt()
         );
     }
