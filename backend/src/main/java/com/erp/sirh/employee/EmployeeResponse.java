@@ -26,5 +26,6 @@ public record EmployeeResponse(
     String managerFullName,
     String cnssNumber,
     String bankRib,
+    int dependents,
     LocalDateTime createdAt
 ) {}

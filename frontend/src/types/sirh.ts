@@ -76,6 +76,7 @@ export interface Employee {
   managerFullName?: string;
   cnssNumber?: string;
   bankRib?: string;
+  dependents?: number;
 }
 
 export type ContractType = 'CDI' | 'CDD' | 'ANAPEC' | 'STAGE' | 'FREELANCE';
