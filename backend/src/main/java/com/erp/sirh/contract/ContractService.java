@@ -27,11 +27,11 @@ public class ContractService {
 
     @Transactional(readOnly = true)
     public List<ContractResponse> getMyContracts(String email) {
-        Employee emp = employeeRepository.findByUserEmail(email)
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable pour : " + email));
-        return contractRepository.findByEmployeeIdOrderByStartDateDesc(emp.getId()).stream()
-            .map(this::toResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(email)
+            .map(emp -> contractRepository.findByEmployeeIdOrderByStartDateDesc(emp.getId()).stream()
+                .map(this::toResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @Transactional

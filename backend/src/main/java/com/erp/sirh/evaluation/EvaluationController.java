@@ -66,11 +66,11 @@ public class EvaluationController {
     @GetMapping("/me")
     @Transactional(readOnly = true)
     public List<EvaluationResponse> getMyEvaluations(Authentication auth) {
-        Employee emp = employeeRepository.findByUserEmail(auth.getName())
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable"));
-        return evaluationRepository.findByEmployeeIdOrderByReviewDateDesc(emp.getId()).stream()
-            .map(this::toResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(auth.getName())
+            .map(emp -> evaluationRepository.findByEmployeeIdOrderByReviewDateDesc(emp.getId()).stream()
+                .map(this::toResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @PostMapping

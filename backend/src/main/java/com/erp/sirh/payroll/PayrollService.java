@@ -98,11 +98,11 @@ public class PayrollService {
 
     @Transactional(readOnly = true)
     public List<PayslipResponse> getMyPayslips(String email) {
-        Employee emp = employeeRepository.findByUserEmail(email)
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable pour : " + email));
-        return payslipRepository.findByEmployeeIdOrderByPeriodYearDescPeriodMonthDesc(emp.getId()).stream()
-            .map(this::toResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(email)
+            .map(emp -> payslipRepository.findByEmployeeIdOrderByPeriodYearDescPeriodMonthDesc(emp.getId()).stream()
+                .map(this::toResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @Transactional(readOnly = true)

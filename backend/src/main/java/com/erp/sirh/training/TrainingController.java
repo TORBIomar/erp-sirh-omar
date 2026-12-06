@@ -116,11 +116,11 @@ public class TrainingController {
     @GetMapping("/me")
     @Transactional(readOnly = true)
     public List<EnrollmentResponse> getMyTrainings(Authentication auth) {
-        Employee emp = employeeRepository.findByUserEmail(auth.getName())
-            .orElseThrow(() -> new ResourceNotFoundException("Fiche employé introuvable"));
-        return enrollmentRepository.findByEmployeeId(emp.getId()).stream()
-            .map(this::toEnrollmentResponse)
-            .toList();
+        return employeeRepository.findByUserEmail(auth.getName())
+            .map(emp -> enrollmentRepository.findByEmployeeId(emp.getId()).stream()
+                .map(this::toEnrollmentResponse)
+                .toList())
+            .orElseGet(List::of);
     }
 
     @PatchMapping("/enrollments/{enrollmentId}")
