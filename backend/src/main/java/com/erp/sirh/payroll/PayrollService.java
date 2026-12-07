@@ -51,7 +51,8 @@ public class PayrollService {
 
         BigDecimal cnss = MoroccanPayrollRules.cnss(gross);
         BigDecimal amo = MoroccanPayrollRules.amo(gross);
-        BigDecimal ir = MoroccanPayrollRules.monthlyIr(MoroccanPayrollRules.taxableIncome(gross));
+        int dependents = emp.getDependents() != null ? emp.getDependents() : 0;
+        BigDecimal ir = MoroccanPayrollRules.monthlyIr(MoroccanPayrollRules.taxableIncome(gross), dependents);
 
         BigDecimal net = gross.subtract(cnss).subtract(amo).subtract(ir).subtract(otherDed)
             .max(BigDecimal.ZERO)
