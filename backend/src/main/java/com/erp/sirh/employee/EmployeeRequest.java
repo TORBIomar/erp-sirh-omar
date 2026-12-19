@@ -2,6 +2,8 @@ package com.erp.sirh.employee;
 
 import com.erp.sirh.security.RoleName;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -43,6 +45,10 @@ public record EmployeeRequest(
     Long managerId,
     String cnssNumber,
     String bankRib,
+
+    @Min(value = 0, message = "Le nombre de personnes à charge ne peut pas être négatif")
+    @Max(value = 20, message = "Nombre de personnes à charge invalide")
+    Integer dependents,
 
     // Optionnel : création automatique du compte utilisateur lié
     @Email(message = "Email professionnel invalide")

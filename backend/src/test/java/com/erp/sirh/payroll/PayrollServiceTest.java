@@ -125,6 +125,19 @@ class PayrollServiceTest {
         }
 
         @Test
+        @DisplayName("3 personnes à charge : IR réduit de 125 MAD/mois")
+        void dependentsReduceIr() {
+            employee.setDependents(3);
+            givenActiveContract("10000.00");
+
+            PayslipResponse r = generate("1000.00", "500.00", "200.00");
+
+            // 928.89 (même cas sans charges de famille) - 3 x 500 / 12
+            assertThat(r.irTaxDeduction()).isEqualByComparingTo("803.89");
+            assertThat(r.netSalary()).isEqualByComparingTo("9967.41");
+        }
+
+        @Test
         @DisplayName("Petit salaire (3 000 MAD) : exonéré d'IR")
         void lowSalaryIsIrExempt() {
             givenActiveContract("3000.00");
@@ -277,7 +290,7 @@ class PayrollServiceTest {
         @DisplayName("Passage à PAID renseigne la date de paiement")
         void markingPaidSetsPaymentDate() {
             Payslip p = Payslip.builder().id(5L).employee(employee).periodMonth(11).periodYear(2026)
-                .baseSalary(bd("5000.00")).netSalary(bd("4546.70")).build();
+                .baseSalary(bd("5000.00")).netSalary(bd("4546.70")).status(PayslipStatus.VALIDATED).build();
             when(payslipRepository.findById(5L)).thenReturn(Optional.of(p));
             when(payslipRepository.save(any(Payslip.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -292,11 +305,35 @@ class PayrollServiceTest {
         void existingPaymentDateIsKept() {
             LocalDate paidOn = LocalDate.of(2026, 10, 31);
             Payslip p = Payslip.builder().id(5L).employee(employee).periodMonth(10).periodYear(2026)
-                .baseSalary(bd("5000.00")).netSalary(bd("4546.70")).paymentDate(paidOn).build();
+                .baseSalary(bd("5000.00")).netSalary(bd("4546.70")).paymentDate(paidOn).status(PayslipStatus.VALIDATED).build();
             when(payslipRepository.findById(5L)).thenReturn(Optional.of(p));
             when(payslipRepository.save(any(Payslip.class))).thenAnswer(inv -> inv.getArgument(0));
 
             assertThat(payrollService.updateStatus(5L, PayslipStatus.PAID).paymentDate()).isEqualTo(paidOn);
+        }
+
+        @Test
+        @DisplayName("Un brouillon ne peut pas passer directement à PAID")
+        void draftCannotBePaidDirectly() {
+            Payslip p = Payslip.builder().id(6L).employee(employee).periodMonth(11).periodYear(2026)
+                .baseSalary(bd("5000.00")).netSalary(bd("4546.70")).status(PayslipStatus.DRAFT).build();
+            when(payslipRepository.findById(6L)).thenReturn(Optional.of(p));
+
+            assertThatThrownBy(() -> payrollService.updateStatus(6L, PayslipStatus.PAID))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("VALIDATED");
+        }
+
+        @Test
+        @DisplayName("Un bulletin payé est verrouillé")
+        void paidPayslipIsLocked() {
+            Payslip p = Payslip.builder().id(7L).employee(employee).periodMonth(11).periodYear(2026)
+                .baseSalary(bd("5000.00")).netSalary(bd("4546.70")).status(PayslipStatus.PAID).build();
+            when(payslipRepository.findById(7L)).thenReturn(Optional.of(p));
+
+            assertThatThrownBy(() -> payrollService.updateStatus(7L, PayslipStatus.DRAFT))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("verrouillé");
         }
     }
 }

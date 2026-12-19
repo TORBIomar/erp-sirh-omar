@@ -80,6 +80,11 @@ public class Employee {
     @Column(name = "bank_rib", length = 34)
     private String bankRib;
 
+    /** Personnes à charge (conjoint, enfants). La réduction IR en compte au plus 6. */
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer dependents = 0;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
